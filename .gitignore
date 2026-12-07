@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.env
+# ключи и сертификаты PKI не публикуются
+*.key
+*.pem
+*.p12
+certs/
+logs/
