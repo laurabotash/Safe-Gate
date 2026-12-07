@@ -18,14 +18,14 @@ SafeGate состоит из двух подсистем:
 |---|---|---|
 | Ядро обнаружения (правила, нормализация против обхода) | `core/` | готово, есть тесты |
 | Обратимое маскирование | `masking/` | готово, есть тесты |
-| Перехват трафика (явный и прозрачный прокси, mitmproxy) | `proxy/` | в разработке |
+| Перехват трафика (прокси на mitmproxy) | `proxy/` | явный режим готов; прозрачный — в разработке |
 | Управление сертификатами (PKI) | `pki/` | в разработке |
-| Разбор протоколов ИИ-сервисов (ChatGPT, Gemini, DeepSeek) | `parsers/` | в разработке |
-| Политики | `policy/` | в разработке |
+| Разбор протоколов ИИ-сервисов | `parsers/` | ChatGPT, DeepSeek, OpenAI API готовы; Gemini — в разработке |
+| Политики (пользователь × сервис × категория → действие) | `policy/` | готово, есть тесты |
 | DNS-контроль (dnsmasq) | `dns/` | в разработке |
 | API-шлюз (OpenAI-совместимый, FastAPI) | `api_gateway/` | в разработке |
 | ICAP-интерфейс (RFC 3507) | `icap/` | в разработке |
-| Журнал событий и REST API | `journal/` | в разработке |
+| Журнал событий и REST API | `journal/` | журнал JSONL готов; REST API — в разработке |
 
 ## Запуск на Raspberry Pi
 
@@ -36,3 +36,15 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 pytest -q
 ```
+
+## Запуск прокси (явный режим)
+
+```bash
+cd ~/Safe-Gate/control
+source .venv/bin/activate
+mitmdump -s safegate_control/proxy/addon.py --listen-port 8080
+```
+
+В браузере рабочей станции указывается прокси `<IP Raspberry Pi>:8080`,
+затем открывается http://mitm.it и устанавливается сертификат mitmproxy.
+Политика — `config/policy.json`, журнал событий — `logs/events.jsonl`.

@@ -10,7 +10,8 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+proxy = ["mitmproxy>=11"]
+dev = ["pytest>=8", "mitmproxy>=11"]
 
 [tool.setuptools.packages.find]
 include = ["safegate_control*"]
