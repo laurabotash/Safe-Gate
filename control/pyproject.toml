@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "safegate-control"
+version = "0.1.0"
+description = "SafeGate: подсистема контроля и маскирования запросов к ИИ-сервисам"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+proxy = ["mitmproxy>=11", "cryptography>=42"]
+dev = ["pytest>=8", "mitmproxy>=11", "cryptography>=42"]
+
+[tool.setuptools.packages.find]
+include = ["safegate_control*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

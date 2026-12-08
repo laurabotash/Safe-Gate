@@ -1,0 +1,20 @@
+{
+  "default_action": "mask",
+  "rules": [
+    {"category": "SECRET", "action": "block"},
+    {"service": "DeepSeek", "category": "PERSONAL", "action": "block"},
+    {"category": "PERSONAL", "action": "mask"},
+    {"category": "FINANCIAL", "action": "mask"},
+    {"category": "CORPORATE", "action": "mask"},
+    {"category": "INFRA", "action": "mask"}
+  ],
+  "services": {
+    "chatgpt.com": "ChatGPT",
+    "chat.openai.com": "ChatGPT",
+    "api.openai.com": "OpenAI API",
+    "chat.deepseek.com": "DeepSeek",
+    "gemini.google.com": "Gemini"
+  },
+  "blocked_services": [],
+  "dictionary": ["Проект Сапфир"]
+}
