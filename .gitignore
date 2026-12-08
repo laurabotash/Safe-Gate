@@ -10,4 +10,5 @@ venv/
 *.pem
 *.p12
 certs/
+control/pki/
 logs/

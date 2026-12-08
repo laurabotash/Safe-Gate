@@ -1,7 +1,14 @@
 """Модуль перехвата трафика: дополнение (addon) для mitmproxy.
 
-Запуск в явном режиме (прокси указывается в браузере):
-    mitmdump -s safegate_control/proxy/addon.py --listen-port 8080
+Запуск (оба режима сразу, корневой сертификат SafeGate из папки pki):
+    mitmdump -s safegate_control/proxy/addon.py \
+        --mode regular@8082 --mode transparent@8443 --set confdir=pki
+
+  regular@8082     — явный режим: прокси указывается в браузере;
+  transparent@8443 — прозрачный режим: трафик перенаправляет nftables
+                     (deploy/transparent.sh), браузер не настраивается.
+
+TLS расшифровывается только для доменов ИИ-сервисов из политики.
 
 Что делает с каждым запросом:
   1. По домену определяет ИИ-сервис (список сервисов — в политике).
@@ -22,9 +29,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from pathlib import Path
 
-from mitmproxy import http
+from mitmproxy import ctx, http
 
 from safegate_control.journal.journal import Journal
 from safegate_control.parsers.parsers import parse
@@ -35,6 +43,15 @@ BASE = Path(__file__).resolve().parents[2]          # папка control/
 MAX_BODY = 2 * 1024 * 1024                          # тела больше 2 МБ пока не разбираются
 
 log = logging.getLogger("safegate")
+
+
+def allow_hosts_for(policy: Policy) -> list[str]:
+    """Регулярные выражения для выборочной TLS-инспекции.
+
+    mitmproxy расшифровывает только соединения с доменами ИИ-сервисов;
+    остальной HTTPS-трафик проходит туннелем без расшифровки.
+    """
+    return [rf"^(.+\.)?{re.escape(d)}(:\d+)?$" for d in sorted(policy.services)]
 
 
 def block_response(service: str, reason: str) -> http.Response:
@@ -55,6 +72,12 @@ class SafeGateAddon:
         self.engine = Engine(self.policy)
         self.journal = Journal(journal_path)
         log.info("SafeGate: политика %s, сервисов %d", policy_path, len(self.policy.services))
+
+    def running(self) -> None:
+        # Выборочная инспекция включается, если администратор не задал свой список.
+        if not ctx.options.allow_hosts and not ctx.options.ignore_hosts:
+            ctx.options.update(allow_hosts=allow_hosts_for(self.policy))
+            log.info("SafeGate: TLS-инспекция только для: %s", ", ".join(sorted(self.policy.services)))
 
     def request(self, flow: http.HTTPFlow) -> None:
         service = self.policy.service_for_host(flow.request.pretty_host)
