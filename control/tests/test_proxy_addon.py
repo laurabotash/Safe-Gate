@@ -1,5 +1,6 @@
 """Проверка дополнения mitmproxy на искусственных запросах (без сети)."""
 
+import asyncio
 import json
 
 import pytest
@@ -26,7 +27,7 @@ def chatgpt_flow(text, host="chatgpt.com"):
 
 def test_mask_in_flight(addon):
     f = chatgpt_flow("Позвони Айбеку: +996 700 123 456")
-    addon.request(f)
+    asyncio.run(addon.request(f))
     assert f.response is None
     sent = json.loads(f.request.content)["messages"][0]["content"]["parts"][0]
     assert sent == "Позвони Айбеку: [ТЕЛЕФОН_1]"
@@ -36,11 +37,11 @@ def test_mask_in_flight(addon):
 
 def test_block_secret(addon):
     f = chatgpt_flow("мой пароль: Qwerty123!")
-    addon.request(f)
+    asyncio.run(addon.request(f))
     assert f.response is not None and f.response.status_code == 403
 
 
 def test_other_sites_untouched(addon):
     f = chatgpt_flow("тел 0555123456", host="example.com")
-    addon.request(f)
+    asyncio.run(addon.request(f))
     assert f.response is None and b"0555123456" in f.request.content

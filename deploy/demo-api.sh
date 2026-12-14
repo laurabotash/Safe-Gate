@@ -17,8 +17,8 @@ if "error" in d:
 else:
     t = d.get("safegate_test", {}).get("received_by_ai_service")
     if t is not None:
-        print("  ИИ-сервис получил:   ", t)
-    print("  Приложение получило:", d["choices"][0]["message"]["content"])'
+        print("  ИИ-сервис получил:  ", t)
+    print("  Ответ приложению:   ", d["choices"][0]["message"]["content"])'
 }
 
 echo "1) Персональные данные — маскируются и восстанавливаются в ответе"

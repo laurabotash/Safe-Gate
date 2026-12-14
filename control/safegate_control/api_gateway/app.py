@@ -16,6 +16,7 @@
     SAFEGATE_UPSTREAM_KEY — ключ доступа к ИИ-сервису; если не задан, используется
                             заголовок Authorization из запроса приложения
     SAFEGATE_POLICY, SAFEGATE_JOURNAL — как у прокси
+    SAFEGATE_ANALYSIS_URL, SAFEGATE_ANALYSIS_KEY — связь с подсистемой анализа
 """
 
 from __future__ import annotations
@@ -24,16 +25,19 @@ import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from ..journal.analysis_client import from_env as analysis_from_env
 from ..journal.journal import Journal
 from ..masking.masker import MaskResult, StreamRestorer
 from ..parsers.parsers import parse_openai_api
 from ..policy.engine import Engine
-from ..policy.policy import BLOCK, MASK, Policy
+from ..policy.policy import BLOCK, MASK
 
 BASE = Path(__file__).resolve().parents[2]
 SERVICE = "OpenAI API"
@@ -52,11 +56,15 @@ def _settings():
 async def lifespan(app: FastAPI):
     s = _settings()
     app.state.cfg = s
-    app.state.engine = Engine(Policy.load(s["policy"]))
-    app.state.journal = Journal(s["journal"])
+    app.state.analysis = analysis_from_env(BASE)
+    app.state.engine = Engine.from_file(s["policy"], risk_client=app.state.analysis)
+    app.state.journal = Journal(s["journal"], client=app.state.analysis)
+    app.state.domain = urlparse(s["upstream"]).hostname or "unknown"
     app.state.client = httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0))
     yield
     await app.state.client.aclose()
+    if app.state.analysis:
+        app.state.analysis.close()
 
 
 app = FastAPI(title="SafeGate API-шлюз", version="0.1.0", lifespan=lifespan)
@@ -101,19 +109,20 @@ async def chat_completions(request: Request):
     user = _user(request)
     engine: Engine = app.state.engine
     journal: Journal = app.state.journal
-    decisions, session = engine.decide_all(parsed.texts, user, SERVICE)
+    domain = app.state.domain
+    decisions, session = await run_in_threadpool(engine.decide_all, parsed.texts, user, SERVICE)
 
     blocked = next((d for d in decisions if d.action == BLOCK), None)
     if blocked:
         session.forget()
-        journal.write(blocked.to_event(user, SERVICE, "api"))
+        journal.write(blocked.to_event(user, domain, "api"))
         return _error(403, "SafeGate: запрос заблокирован политикой безопасности компании. " + blocked.reason,
                       "blocked_by_policy")
 
     payload = parsed.rebuild([d.text for d in decisions]) if any(d.action == MASK for d in decisions) else body
     for d in decisions:
-        if d.findings:
-            journal.write(d.to_event(user, SERVICE, "api"))
+        if d.needs_event:
+            journal.write(d.to_event(user, domain, "api"))
 
     url = app.state.cfg["upstream"] + "/chat/completions"
     headers = _upstream_headers(request)
