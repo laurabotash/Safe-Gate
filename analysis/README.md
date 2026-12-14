@@ -2,6 +2,64 @@
 
 Часть 1 ВКР — Ильясова Д. А.
 
-Модули по ТЗ: пассивный мониторинг (SPAN), ML-классификация текста,
-расширение браузера, журналирование и аудит, анализ поведения (UEBA),
-оповещения (Telegram), веб-панель администратора.
+| Модуль | Папка | Статус |
+|---|---|---|
+| Журналирование и аудит (хэш-цепочка, статистика, CSV) | `audit/` | готово, есть тесты |
+| ML-классификация текста (TF-IDF + логистическая регрессия) | `ml/` | готово, есть тесты |
+| Анализ поведения пользователей (UEBA, Isolation Forest) | `ueba/` | готово, есть тесты |
+| Оповещения (Telegram, SMTP) | `alerts/` | готово, есть тесты |
+| REST API (FastAPI) | `api/` | готово, есть тесты |
+| Веб-панель администратора | `panel/` | в разработке |
+| Расширение браузера (ChatGPT, Gemini, DeepSeek) | `extension/` | в разработке |
+| Пассивный мониторинг сети (SPAN, DNS, SNI) | `monitor/` | в разработке |
+| Отчёт PDF | `audit/` | в разработке |
+
+Форматы обмена с подсистемой контроля — `contracts/events.md`.
+
+## Установка на Raspberry Pi
+
+```bash
+cd ~/Safe-Gate/analysis
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest -q
+```
+
+## Обучение моделей и проверка гипотез
+
+```bash
+python -m safegate_analysis.ml generate --n 2400   # датасет: data/dataset.csv, train.csv, test.csv
+python -m safegate_analysis.ml train               # models/leak_clf.joblib
+python -m safegate_analysis.ml evaluate            # H1: метрики -> data/eval_ml.json
+python -m safegate_analysis.ueba train             # models/ueba.joblib
+python -m safegate_analysis.ueba evaluate          # H3: метрики -> data/eval_ueba.json
+```
+
+Разбиение на обучающую и отложенную выборки выполняется по шаблонам
+(шаблоны в выборках не пересекаются), поэтому метрики не завышены
+за счёт «узнавания» шаблона.
+
+## Запуск сервиса
+
+```bash
+export SAFEGATE_API_KEY=придумайте-ключ
+uvicorn safegate_analysis.api.app:app --host 0.0.0.0 --port 8090
+```
+
+Документация API: `http://<IP Pi>:8090/docs`.
+
+Импорт событий из журнала подсистемы контроля (пока нет REST-клиента):
+
+```bash
+python -m safegate_analysis.audit import ../control/logs/events.jsonl --follow
+python -m safegate_analysis.audit verify           # H4: проверка хэш-цепочки
+```
+
+Хранилище по умолчанию — SQLite `data/safegate.db`. Для PostgreSQL:
+`pip install -e ".[postgres]"` и
+`export SAFEGATE_DB=postgresql+psycopg://safegate:пароль@localhost/safegate`.
+
+Оповещения: `SAFEGATE_TG_TOKEN`, `SAFEGATE_TG_CHAT` (Telegram);
+`SAFEGATE_SMTP_HOST`, `SAFEGATE_SMTP_PORT`, `SAFEGATE_SMTP_USER`,
+`SAFEGATE_SMTP_PASSWORD`, `SAFEGATE_MAIL_TO` (почта).

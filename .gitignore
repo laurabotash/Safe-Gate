@@ -12,3 +12,7 @@ venv/
 certs/
 control/pki/
 logs/
+
+# подсистема анализа: модели и база обучаются/создаются на Pi
+analysis/data/
+analysis/models/
