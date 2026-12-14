@@ -10,6 +10,8 @@ WorkingDirectory=__CONTROL__
 Environment=SAFEGATE_POLICY=__CONTROL__/config/policy.json
 Environment=SAFEGATE_JOURNAL=__CONTROL__/logs/events.jsonl
 Environment=PYTHONUNBUFFERED=1
+# связь с подсистемой анализа (необязательно; без файла шлюз работает автономно)
+EnvironmentFile=-__CONTROL__/config/analysis.env
 # адрес ИИ-сервиса и ключ доступа
 EnvironmentFile=__CONTROL__/config/api.env
 ExecStart=__CONTROL__/.venv/bin/uvicorn safegate_control.api_gateway.app:app --host 0.0.0.0 --port 8000

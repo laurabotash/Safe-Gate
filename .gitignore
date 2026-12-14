@@ -6,6 +6,7 @@ venv/
 .pytest_cache/
 .env
 control/config/api.env
+control/config/analysis.env
 # ключи и сертификаты PKI не публикуются
 *.key
 *.pem

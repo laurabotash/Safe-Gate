@@ -38,7 +38,7 @@ def models():
 async def chat(request: Request):
     body = await request.json()
     received = _last_user_text(body)
-    answer = f"ИИ-сервис получил: «{received}». Ответ: записал, {received}"
+    answer = f"Принято. Повторяю ваш запрос: {received}"
     model = body.get("model", "echo-1")
     if body.get("stream"):
         def gen():

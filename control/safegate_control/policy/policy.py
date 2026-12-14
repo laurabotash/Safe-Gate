@@ -52,6 +52,14 @@ class Policy:
                 return name
         return None
 
+    def domain_for_host(self, host: str) -> Optional[str]:
+        """Домен ИИ-сервиса из списка политики (для событий журнала: chatgpt.com)."""
+        host = host.lower().rstrip(".")
+        for domain in self.services:
+            if host == domain or host.endswith("." + domain):
+                return domain
+        return None
+
     @classmethod
     def from_dict(cls, d: dict) -> "Policy":
         rules = [PolicyRule(**r) for r in d.get("rules", [])]
