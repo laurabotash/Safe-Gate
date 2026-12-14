@@ -36,7 +36,9 @@ class Engine:
         self.policy = policy
         self.detector = Detector(dictionary=policy.dictionary)
 
-    def decide(self, text: str, user: str, service: str) -> Decision:
+    def decide(self, text: str, user: str, service: str,
+               session: Optional[MaskResult] = None) -> Decision:
+        """session — общий сеанс маскирования для всех текстов одного запроса."""
         if service in self.policy.blocked_services:
             return Decision(BLOCK, text, reason="сервис запрещён политикой")
         findings = self.detector.scan(text)
@@ -50,5 +52,10 @@ class Engine:
         to_mask = [f for f in findings if actions[id(f)] == MASK]
         if not to_mask:
             return Decision(ALLOW, text, findings)
-        mr = mask(text, to_mask)
+        mr = mask(text, to_mask, session)
         return Decision(MASK, mr.text, findings, mr)
+
+    def decide_all(self, texts: list[str], user: str, service: str) -> tuple[list[Decision], MaskResult]:
+        """Решения по всем текстам запроса в одном сеансе маскирования."""
+        session = MaskResult()
+        return [self.decide(t, user, service, session) for t in texts], session

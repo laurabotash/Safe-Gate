@@ -1,0 +1,14 @@
+[Unit]
+Description=SafeGate: тестовый ИИ-сервис стенда (эхо, только localhost)
+After=network.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__CONTROL__
+Environment=PYTHONUNBUFFERED=1
+ExecStart=__CONTROL__/.venv/bin/uvicorn safegate_control.api_gateway.mock_upstream:app --host 127.0.0.1 --port 9000
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -108,7 +108,8 @@ class SafeGateAddon:
         if parsed is None:
             return
 
-        decisions = [self.engine.decide(t, user, service) for t in parsed.texts]
+        decisions, session = self.engine.decide_all(parsed.texts, user, service)
+        session.forget()  # в браузерном режиме ответ не восстанавливается
         if any(d.action == BLOCK for d in decisions):
             d = next(d for d in decisions if d.action == BLOCK)
             flow.response = block_response(service, d.reason)
