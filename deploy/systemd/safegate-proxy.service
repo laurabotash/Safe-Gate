@@ -10,6 +10,7 @@ WorkingDirectory=__CONTROL__
 Environment=SAFEGATE_POLICY=__CONTROL__/config/policy.json
 Environment=SAFEGATE_JOURNAL=__CONTROL__/logs/events.jsonl
 Environment=SAFEGATE_FAIL=block
+Environment=PYTHONUNBUFFERED=1
 ExecStart=__CONTROL__/.venv/bin/mitmdump -s safegate_control/proxy/addon.py --mode regular@8082 --mode transparent@8443 --set confdir=__CONTROL__/pki
 Restart=on-failure
 RestartSec=3

@@ -23,7 +23,7 @@ SafeGate состоит из двух подсистем:
 | Разбор протоколов ИИ-сервисов | `parsers/` | ChatGPT, DeepSeek, OpenAI API готовы; Gemini — в разработке |
 | Политики (пользователь × сервис × категория → действие) | `policy/` | готово, есть тесты |
 | DNS-контроль (dnsmasq) | `dns/` | в разработке |
-| API-шлюз (OpenAI-совместимый, FastAPI) | `api_gateway/` | в разработке |
+| API-шлюз (OpenAI-совместимый, FastAPI, восстановление значений) | `api_gateway/` | готово, есть тесты |
 | ICAP-интерфейс (RFC 3507) | `icap/` | в разработке |
 | Журнал событий и REST API | `journal/` | журнал JSONL готов; REST API — в разработке |
 
@@ -41,17 +41,19 @@ pytest -q
 
 ```bash
 cd ~/Safe-Gate/control && source .venv/bin/activate
-pip install -e ".[proxy]"
+pip install -e ".[proxy,api]"
 python -m safegate_control.pki init        # корневой сертификат SafeGate Root CA
-cd .. && ./deploy/install-service.sh       # служба safegate-proxy (автозапуск)
+cd .. && ./deploy/install-service.sh       # службы safegate-proxy, safegate-api, safegate-mock-ai
 ```
 
-Служба слушает два порта:
+Службы и порты:
 
 | Порт | Режим | Как направить трафик |
 |---|---|---|
 | 8082 | явный | в браузере рабочей станции указать прокси `<IP Pi>:8082` |
 | 8443 | прозрачный | `sudo ./deploy/transparent.sh up`; Pi должен быть шлюзом рабочих станций |
+| 8000 | API-шлюз | приложение обращается к `http://<IP Pi>:8000/v1` вместо OpenAI API |
+| 9000 | тестовый ИИ-сервис | только localhost; адрес ИИ-сервиса задаётся в `control/config/api.env` |
 
 TLS расшифровывается только для доменов ИИ-сервисов из `config/policy.json`,
 остальной HTTPS-трафик проходит без расшифровки.
@@ -62,3 +64,13 @@ TLS расшифровывается только для доменов ИИ-с�
 
 Журнал событий — `control/logs/events.jsonl`, состояние службы —
 `systemctl status safegate-proxy`, вывод — `journalctl -u safegate-proxy -f`.
+
+## API-шлюз
+
+Корпоративное приложение отправляет запросы в формате OpenAI Chat Completions
+на `http://<IP Pi>:8000/v1/chat/completions`. Шлюз маскирует конфиденциальные
+значения, передаёт запрос в ИИ-сервис и восстанавливает значения в ответе
+(в том числе в потоковом режиме `stream: true`). Таблица замен хранится только
+в памяти и удаляется после ответа.
+
+Демонстрация на Pi: `./deploy/demo-api.sh`.
