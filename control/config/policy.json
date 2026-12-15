@@ -36,7 +36,9 @@
     "chat.openai.com": "ChatGPT",
     "api.openai.com": "OpenAI API",
     "chat.deepseek.com": "DeepSeek",
-    "gemini.google.com": "Gemini"
+    "gemini.google.com": "Gemini",
+    "oaiusercontent.com": "ChatGPT",
+    "content-push.googleapis.com": "Gemini"
   },
   "blocked_services": [],
   "dictionary": [

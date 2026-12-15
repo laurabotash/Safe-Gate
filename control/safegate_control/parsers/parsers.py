@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from typing import Callable, Optional
+from urllib.parse import parse_qsl, quote, urlencode
 
 
 @dataclass
@@ -98,10 +99,45 @@ def parse_openai_api(path: str, body: bytes) -> Optional[ParsedRequest]:
     return ParsedRequest([obj[key] for obj, key in slots], rebuild)
 
 
+def parse_gemini(path: str, body: bytes) -> Optional[ParsedRequest]:
+    """gemini.google.com: POST .../BardFrontendService/StreamGenerate.
+
+    Тело — application/x-www-form-urlencoded с полем f.req:
+        f.req = [null, "<строка JSON>"], где во внутреннем массиве inner[0][0] — текст запроса.
+    Остальные поля (at — токен и др.) сохраняются без изменений.
+    """
+    if "StreamGenerate" not in path:
+        return None
+    try:
+        pairs = parse_qsl(body.decode("utf-8"), keep_blank_values=True)
+    except UnicodeDecodeError:
+        return None
+    idx = next((i for i, (k, _) in enumerate(pairs) if k == "f.req"), None)
+    if idx is None:
+        return None
+    try:
+        outer = json.loads(pairs[idx][1])
+        inner = json.loads(outer[1])
+        prompt = inner[0][0]
+    except (ValueError, TypeError, IndexError, KeyError):
+        return None
+    if not isinstance(prompt, str):
+        return None
+
+    def rebuild(new: list[str]) -> bytes:
+        inner[0][0] = new[0]
+        outer[1] = json.dumps(inner, ensure_ascii=False, separators=(",", ":"))
+        pairs[idx] = ("f.req", json.dumps(outer, ensure_ascii=False, separators=(",", ":")))
+        return urlencode(pairs, quote_via=quote).encode("utf-8")
+
+    return ParsedRequest([prompt], rebuild)
+
+
 # ИИ-сервис -> разборщики, которые к нему применяются
 PARSERS: dict[str, list] = {
     "ChatGPT": [parse_chatgpt],
     "DeepSeek": [parse_deepseek],
+    "Gemini": [parse_gemini],
     "OpenAI API": [parse_openai_api],
 }
 

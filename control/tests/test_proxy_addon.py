@@ -45,3 +45,14 @@ def test_other_sites_untouched(addon):
     f = chatgpt_flow("тел 0555123456", host="example.com")
     asyncio.run(addon.request(f))
     assert f.response is None and b"0555123456" in f.request.content
+
+
+def test_core_failure_blocks_request(addon, monkeypatch):
+    """Сбой ядра не должен пропускать данные молча: при SAFEGATE_FAIL=block запрос блокируется."""
+    def boom(*a, **k):
+        raise RuntimeError("сбой ядра")
+    monkeypatch.setattr(addon.inspector, "inspect", boom)
+    f = chatgpt_flow("тел 0555123456")
+    asyncio.run(addon.request(f))
+    assert f.response is not None and f.response.status_code == 403
+    assert '"action": "error"' in addon.journal.path.read_text(encoding="utf-8")
