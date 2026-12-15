@@ -68,8 +68,10 @@ def normalize(src: str, max_digit_gap: int = 2) -> Normalized:
         ch = chars[i]
         prev_digit = bool(out) and out[-1].isdigit()
 
-        # Буква-двойник превращается в цифру, только если стоит между цифрами.
-        if ch in DIGIT_LOOKALIKES and prev_digit and i + 1 < n and _is_digitish(chars[i + 1]):
+        # Буква-двойник превращается в цифру, если стоит после цифры и дальше идёт цифра
+        # или конец слова («077262443О» — кириллическая «О» вместо последнего нуля).
+        nxt = chars[i + 1] if i + 1 < n else ""
+        if ch in DIGIT_LOOKALIKES and prev_digit and (_is_digitish(nxt) or not nxt.isalnum()):
             out.append(DIGIT_LOOKALIKES[ch])
             out_idx.append(idx[i])
             i += 1

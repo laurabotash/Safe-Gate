@@ -72,9 +72,16 @@ RULES: list[Rule] = [
          re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b"), priority=90),
     Rule("api_key_slack", "SECRET", "КЛЮЧ_API",
          re.compile(r"\bxox[abprs]-[A-Za-z0-9\-]{10,}\b"), priority=90),
+    # «пароль: X», «password=X» — значение после двоеточия или знака равенства
     Rule("password", "SECRET", "ПАРОЛЬ",
-         re.compile(r"(?i)(?<!\w)(?:парол\w*|password|passwd|pwd|pass)(?!\w)\s*(?:от\s+\S+\s*)?[:=—–-]?\s*([^\s,;]{4,})"),
+         re.compile(r"(?i)(?<!\w)(?:парол\w*|password|passwd|pwd|pass)(?!\w)(?:\s+от(?:\s+[^\s:=]+){1,3})?\s*[:=]\s*([^\s,;]{4,})"),
          group=1, priority=85),
+    # «пароль Qwerty123!», «пароль — Qwerty123»: без двоеточия значение должно содержать цифру
+    # или спецсимвол, иначе это обычная фраза («пароль должен содержать…»)
+    Rule("password_plain", "SECRET", "ПАРОЛЬ",
+         re.compile(r"(?i)(?<!\w)(?:парол\w*|password|passwd|pwd)(?!\w)(?:\s+от(?:\s+[^\s:=,—–-]+){1,3})?(?:\s*[—–-]\s*|\s+)"
+                    r"((?=[^\s,;]*[\d!@#$%^&*_+=?])[^\s,;]{4,})"),
+         group=1, priority=84),
     Rule("passport_kg", "PERSONAL", "ПАСПОРТ",
          re.compile(r"(?i)\b(?:ID|AN|AC)\s?\d{7}" + NA), priority=80),
     Rule("inn_kg", "PERSONAL", "ИНН",
