@@ -38,13 +38,12 @@ from pathlib import Path
 from mitmproxy import ctx, http
 
 from safegate_control.journal.analysis_client import from_env as analysis_from_env
+from safegate_control.inspect import HttpInspector
 from safegate_control.journal.journal import Journal
-from safegate_control.parsers.parsers import parse
 from safegate_control.policy.engine import Engine
 from safegate_control.policy.policy import BLOCK, MASK, Policy
 
 BASE = Path(__file__).resolve().parents[2]          # папка control/
-MAX_BODY = 2 * 1024 * 1024                          # тела больше 2 МБ пока не разбираются
 
 log = logging.getLogger("safegate")
 
@@ -75,6 +74,7 @@ class SafeGateAddon:
         self.analysis = analysis_from_env(BASE)
         self.engine = Engine.from_file(policy_path, risk_client=self.analysis)
         self.journal = Journal(journal_path, client=self.analysis)
+        self.inspector = HttpInspector(self.engine, self.journal, "proxy")
         self._auto_allow_hosts = False
         log.info("SafeGate: политика %s, сервисов %d, подсистема анализа: %s", policy_path,
                  len(self.policy.services), self.analysis.url if self.analysis else "не подключена")
@@ -105,46 +105,25 @@ class SafeGateAddon:
         service = self.policy.service_for_host(host)
         if service is None:
             return
-        domain = self.policy.domain_for_host(host) or host
         user = flow.client_conn.peername[0] if flow.client_conn.peername else "unknown"
+        body = flow.request.get_content(strict=False) or b""
         try:
-            await self._inspect(flow, service, domain, user)
+            # проверка (с запросом к ML-сервису) выполняется в отдельном потоке,
+            # чтобы не останавливать обработку других соединений
+            res = await asyncio.to_thread(
+                self.inspector.inspect, host, flow.request.method, flow.request.path,
+                flow.request.pretty_url, flow.request.headers.get("content-type", ""), body, user)
         except Exception as e:  # сбой ядра не должен пропускать данные молча
             log.exception("SafeGate: ошибка обработки запроса")
-            self.journal.write({"point": "proxy", "user": user, "service": domain,
+            self.journal.write({"point": "proxy", "user": user, "service": self.policy.domain_for_host(host) or host,
                                 "action": "error", "reason": type(e).__name__, "fail_mode": self.fail_mode})
             if self.fail_mode == "block":
                 flow.response = block_response(service, "Внутренняя ошибка шлюза.")
-
-    async def _inspect(self, flow: http.HTTPFlow, service: str, domain: str, user: str) -> None:
-        if service in self.policy.blocked_services:
-            flow.response = block_response(service, "Сервис запрещён.")
-            self.journal.write({"point": "proxy", "user": user, "service": domain,
-                                "action": BLOCK, "reason": "сервис запрещён политикой"})
             return
-        if flow.request.method != "POST":
-            return
-        body = flow.request.get_content(strict=False) or b""
-        if not body or len(body) > MAX_BODY:
-            return
-        parsed = parse(service, flow.request.path, body)
-        if parsed is None:
-            return
-
-        # проверка (с запросом к ML-сервису) выполняется в отдельном потоке,
-        # чтобы не останавливать обработку других соединений
-        decisions, session = await asyncio.to_thread(self.engine.decide_all, parsed.texts, user, service)
-        session.forget()  # в браузерном режиме ответ не восстанавливается
-        if any(d.action == BLOCK for d in decisions):
-            d = next(d for d in decisions if d.action == BLOCK)
-            flow.response = block_response(service, d.reason)
-            self.journal.write(d.to_event(user, domain, "proxy"))
-            return
-        if any(d.action == MASK for d in decisions):
-            flow.request.set_content(parsed.rebuild([d.text for d in decisions]))
-        for d in decisions:
-            if d.needs_event:
-                self.journal.write(d.to_event(user, domain, "proxy"))
+        if res.action == BLOCK:
+            flow.response = block_response(service, res.reason)
+        elif res.action == MASK and res.body is not None:
+            flow.request.set_content(res.body)
 
 
 addons = [SafeGateAddon()]
