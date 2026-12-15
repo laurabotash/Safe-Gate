@@ -35,8 +35,14 @@ def make_pipeline() -> Pipeline:
         ("char", TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), min_df=2,
                                  sublinear_tf=True, lowercase=True, max_features=60000)),
     ])
-    return Pipeline([("tfidf", features),
-                     ("clf", LogisticRegression(max_iter=2000, C=4.0, class_weight="balanced"))])
+    return Pipeline([("tfidf", features), ("clf", _logreg(C=4.0))])
+
+
+def _logreg(C: float) -> LogisticRegression:
+    """В scikit-learn 1.10+ параметр C заменён на alpha = 1/C (результат тот же)."""
+    if "alpha" in LogisticRegression().get_params():
+        return LogisticRegression(max_iter=2000, alpha=1.0 / C, class_weight="balanced")
+    return LogisticRegression(max_iter=2000, C=C, class_weight="balanced")
 
 
 def split_by_groups(rows: list[dict], test_size: float, seed: int):

@@ -22,5 +22,9 @@ dev = ["pytest>=8", "httpx>=0.27"]
 [tool.setuptools.packages.find]
 include = ["safegate_analysis*"]
 
+[tool.setuptools.package-data]
+"safegate_analysis.panel" = ["static/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning:fastapi.*", "ignore::DeprecationWarning:starlette.*"]

@@ -93,7 +93,7 @@ def synthetic_history(n_users: int = 30, days: int = 30, n_anomalies: int = 0,
         })
     targets = set()
     while len(targets) < n_anomalies:
-        targets.add((rnd.randrange(n_users), rnd.randrange(10, days)))
+        targets.add((rnd.randrange(n_users), rnd.randrange(min(10, days // 3), days)))
     targets = sorted(targets)
     scen_of = {t: SCENARIOS[k % len(SCENARIOS)] for k, t in enumerate(targets)}
 

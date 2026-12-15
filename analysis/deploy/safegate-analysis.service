@@ -1,0 +1,19 @@
+[Unit]
+Description=SafeGate: подсистема анализа, аудита и веб-панель (порт 8090)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__ANALYSIS__
+Environment=PYTHONUNBUFFERED=1
+Environment=SAFEGATE_POLICY_FILE=__ANALYSIS__/../control/config/policy.json
+# ключ API, база данных, Telegram и почта
+EnvironmentFile=__ANALYSIS__/config/analysis.env
+ExecStart=__ANALYSIS__/.venv/bin/uvicorn safegate_analysis.api.app:app --host 0.0.0.0 --port 8090
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

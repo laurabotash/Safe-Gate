@@ -9,7 +9,7 @@
 | Анализ поведения пользователей (UEBA, Isolation Forest) | `ueba/` | готово, есть тесты |
 | Оповещения (Telegram, SMTP) | `alerts/` | готово, есть тесты |
 | REST API (FastAPI) | `api/` | готово, есть тесты |
-| Веб-панель администратора | `panel/` | в разработке |
+| Веб-панель администратора (роли admin/auditor, журнал, графики, UEBA, целостность, политики) | `panel/` | готово, есть тесты |
 | Расширение браузера (ChatGPT, Gemini, DeepSeek) | `extension/` | в разработке |
 | Пассивный мониторинг сети (SPAN, DNS, SNI) | `monitor/` | в разработке |
 | Отчёт PDF | `audit/` | в разработке |
@@ -40,7 +40,33 @@ python -m safegate_analysis.ueba evaluate          # H3: метрики -> data/
 (шаблоны в выборках не пересекаются), поэтому метрики не завышены
 за счёт «узнавания» шаблона.
 
-## Запуск сервиса
+## Веб-панель
+
+Пользователи панели (пароль спросит; не короче 8 символов):
+
+```bash
+python -m safegate_analysis.panel adduser admin --role admin
+python -m safegate_analysis.panel adduser auditor --role auditor
+```
+
+Панель открывается по адресу `http://<IP Pi>:8090/panel`. Администратор
+изменяет политики подсистемы контроля (`control/config/policy.json`, путь
+задаётся `SAFEGATE_POLICY_FILE`); подсистема контроля перечитывает файл без
+перезапуска. Вход, неудачные попытки входа и изменения политики пишутся
+в журнал аудита (точка контроля `panel`).
+
+## Служба systemd (автозапуск)
+
+```bash
+./deploy/install-service.sh        # создаст config/analysis.env с ключом API и запустит службу
+systemctl status safegate-analysis
+journalctl -u safegate-analysis -f
+```
+
+Ключ из `config/analysis.env` указывается у подсистемы контроля как
+`SAFEGATE_ANALYSIS_KEY` (файл `control/config/analysis.env`).
+
+## Запуск сервиса вручную
 
 ```bash
 export SAFEGATE_API_KEY=придумайте-ключ
