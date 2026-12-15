@@ -118,3 +118,10 @@ def test_api(store, clf):
                headers=h).json()
     assert r["leak"]
     assert isinstance(c.get("/api/ueba/anomalies?all_days=true", headers=h).json(), list)
+
+
+def test_empty_api_key_denies_access(store, clf):
+    c = TestClient(create_app(store=store, classifier=clf, behavior=None,
+                              notifier=Notifier(senders=[]), api_key=""))
+    assert c.post("/api/events", json=EV).status_code == 401
+    assert c.post("/api/events", json=EV, headers={"X-API-Key": ""}).status_code == 401

@@ -23,8 +23,8 @@ from sqlalchemy import (JSON, Column, DateTime, Float, Integer, MetaData, String
                         Text, create_engine, select)
 
 GENESIS = "0" * 64
-ACTIONS = {"allow", "mask", "block", "warn", "error", "detect"}
-POINTS = {"proxy", "api", "dns", "extension", "monitor", "icap"}
+ACTIONS = {"allow", "mask", "block", "warn", "error", "detect", "config", "login"}
+POINTS = {"proxy", "api", "dns", "extension", "monitor", "icap", "panel"}
 
 metadata = MetaData()
 events = Table(

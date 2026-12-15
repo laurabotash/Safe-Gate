@@ -13,19 +13,20 @@
   GET  /api/health          — состояние сервиса.
 
 Все запросы, кроме /api/health, требуют заголовок X-API-Key.
-Вход в веб-панель с ролями (администратор, аудитор) будет добавлен вместе с панелью.
+Веб-панель администратора: /panel (вход с ролями admin и auditor), см. panel/routes.py.
 
 Запуск:  uvicorn safegate_analysis.api.app:app --host 0.0.0.0 --port 8090
 """
 
 from __future__ import annotations
 
+import hmac
 import logging
 from datetime import datetime
 from statistics import median
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from safegate_analysis.alerts.notifier import Notifier
@@ -33,6 +34,8 @@ from safegate_analysis.audit.reports import events_csv
 from safegate_analysis.audit.store import AuditStore
 from safegate_analysis.config import BASE, db_url, env, model_path
 from safegate_analysis.ml.model import LeakClassifier
+from safegate_analysis.panel.auth import UserStore
+from safegate_analysis.panel.routes import make_router
 from safegate_analysis.ueba.model import BehaviorModel, user_days
 
 log = logging.getLogger("safegate.api")
@@ -64,17 +67,31 @@ def _load(loader, path):
 
 def create_app(store: AuditStore | None = None, classifier: LeakClassifier | None = None,
                behavior: BehaviorModel | None = None, notifier: Notifier | None = None,
-               api_key: str | None = None) -> FastAPI:
+               api_key: str | None = None, users: UserStore | None = None,
+               policy_path=None) -> FastAPI:
     store = store or AuditStore(db_url())
     classifier = classifier or _load(LeakClassifier.load, model_path())
     behavior = behavior or _load(BehaviorModel.load, BASE / "models" / "ueba.joblib")
     notifier = notifier or Notifier()
     key = api_key if api_key is not None else env("SAFEGATE_API_KEY", "change-me")
 
-    app = FastAPI(title="SafeGate Analysis API", version="0.1.0")
+    users = users or UserStore(db_url())
+
+    app = FastAPI(title="SafeGate Analysis API", version="0.2.0")
+    app.include_router(make_router(store, users, lambda: classifier, lambda: behavior,
+                                   policy_path=policy_path,
+                                   secure_cookie=env("SAFEGATE_PANEL_HTTPS", "") == "1"))
+
+    @app.get("/", include_in_schema=False)
+    def root():
+        return RedirectResponse("/panel")
+
+    if not key:
+        log.warning("SAFEGATE_API_KEY не задан: приём событий и /api/risk недоступны")
 
     def auth(x_api_key: str = Header(default="")):
-        if x_api_key != key:
+        # пустой ключ не означает «без проверки»: без настроенного ключа доступ закрыт
+        if not key or not hmac.compare_digest(x_api_key.encode(), key.encode()):
             raise HTTPException(401, "неверный ключ API")
 
     @app.get("/api/health")

@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeGate — панель администратора безопасности</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --ink: #1c2430; --muted: #66707e; --line: #e2e6ec;
+    --side: #18212e; --side-ink: #c9d1dc; --accent: #2563eb;
+    --block: #c62828; --mask: #b26a00; --allow: #2e7d32; --warn: #7b1fa2; --other: #546e7a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  button, input, select, textarea { font: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 12px; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.danger { color: var(--block); }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+
+  /* вход */
+  #login { min-height: 100vh; display: grid; place-items: center; }
+  #login form { background: var(--panel); padding: 32px; border-radius: 12px; width: 340px;
+                box-shadow: 0 6px 24px rgba(0,0,0,.08); display: grid; gap: 12px; }
+  #login .logo { font-weight: 700; font-size: 22px; }
+  #login .err { color: var(--block); min-height: 20px; }
+
+  /* каркас */
+  #app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  nav { background: var(--side); color: var(--side-ink); padding: 18px 0; display: flex; flex-direction: column; }
+  nav .logo { color: #fff; font-weight: 700; font-size: 18px; padding: 0 20px 18px; }
+  nav a { color: var(--side-ink); text-decoration: none; padding: 9px 20px; display: block; }
+  nav a.active, nav a:hover { background: rgba(255,255,255,.08); color: #fff; }
+  nav .who { margin-top: auto; padding: 16px 20px 0; border-top: 1px solid rgba(255,255,255,.1); font-size: 13px; }
+  nav .who button { margin-top: 8px; width: 100%; background: transparent; color: var(--side-ink); border-color: rgba(255,255,255,.2); }
+  main { padding: 24px 28px; overflow-x: auto; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card .v { font-size: 26px; font-weight: 700; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--panel); }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  td.mono, .mono { font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: 12px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; color: #fff; background: var(--other); }
+  .tag.block { background: var(--block); } .tag.mask { background: var(--mask); }
+  .tag.allow { background: var(--allow); } .tag.warn, .tag.login, .tag.config { background: var(--warn); }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 12px; }
+  .filters label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+  .pager { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+
+  .ok { color: var(--allow); font-weight: 600; } .bad { color: var(--block); font-weight: 600; }
+  .bar-label { font-size: 12px; fill: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chip { background: #eef2f7; border-radius: 14px; padding: 3px 6px 3px 10px; display: inline-flex; gap: 6px; align-items: center; }
+  .chip button { border: 0; background: transparent; padding: 0 4px; color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #toast { position: fixed; right: 20px; bottom: 20px; background: var(--ink); color: #fff; padding: 10px 16px;
+           border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 420px; }
+  #toast.show { opacity: .95; }
+  .risk { height: 10px; background: #eef2f7; border-radius: 5px; overflow: hidden; width: 260px; }
+  .risk > div { height: 100%; }
+</style>
+</head>
+<body>
+
+<!-- Вход -->
+<section id="login" class="hidden">
+  <form id="loginForm">
+    <div class="logo">SafeGate</div>
+    <div class="muted">Панель администратора безопасности</div>
+    <input id="lu" placeholder="Имя пользователя" autocomplete="username" required>
+    <input id="lp" placeholder="Пароль" type="password" autocomplete="current-password" required>
+    <button class="primary" type="submit">Войти</button>
+    <div class="err" id="loginErr"></div>
+  </form>
+</section>
+
+<!-- Приложение -->
+<section id="app" class="hidden">
+  <nav>
+    <div class="logo">SafeGate</div>
+    <a href="#overview" data-page="overview">Обзор</a>
+    <a href="#journal" data-page="journal">Журнал событий</a>
+    <a href="#anomalies" data-page="anomalies">Аномалии (UEBA)</a>
+    <a href="#integrity" data-page="integrity">Целостность журнала</a>
+    <a href="#policy" data-page="policy">Политики</a>
+    <a href="#check" data-page="check">Проверка текста</a>
+    <div class="who"><span id="whoName"></span><br><span class="muted" id="whoRole"></span>
+      <button id="logout">Выйти</button></div>
+  </nav>
+  <main>
+    <!-- Обзор -->
+    <div data-view="overview">
+      <h1>Обзор</h1>
+      <div class="cards" id="cards"></div>
+      <div class="grid2">
+        <div class="box"><h2>События по часам (местное время)</h2><div id="chHours"></div></div>
+        <div class="box"><h2>ИИ-сервисы</h2><div id="chServices"></div></div>
+        <div class="box"><h2>Категории сведений</h2><div id="chCategories"></div></div>
+        <div class="box"><h2>Пользователи</h2><div id="chUsers"></div></div>
+      </div>
+    </div>
+
+    <!-- Журнал -->
+    <div data-view="journal">
+      <h1>Журнал событий</h1>
+      <div class="filters">
+        <label>Пользователь<input id="fUser" size="14"></label>
+        <label>Сервис<input id="fService" size="16"></label>
+        <label>Действие<select id="fAction">
+          <option value="">все</option><option>block</option><option>mask</option><option>allow</option>
+          <option>warn</option><option>error</option><option>detect</option><option>config</option><option>login</option>
+        </select></label>
+        <label>С<input id="fSince" type="datetime-local"></label>
+        <label>По<input id="fUntil" type="datetime-local"></label>
+        <button class="primary" id="fApply">Показать</button>
+        <button id="fReset">Сбросить</button>
+        <a href="/panel/api/report.csv"><button type="button">Отчёт CSV</button></a>
+      </div>
+      <table><thead><tr><th>№</th><th>Время</th><th>Точка</th><th>Пользователь</th><th>Сервис</th>
+        <th>Действие</th><th>Категории</th><th>Риск</th><th>Причина</th></tr></thead>
+        <tbody id="jBody"></tbody></table>
+      <div class="pager"><button id="pPrev">← Назад</button><span id="pInfo" class="muted"></span><button id="pNext">Вперёд →</button></div>
+    </div>
+
+    <!-- Аномалии -->
+    <div data-view="anomalies">
+      <h1>Аномальная активность пользователей</h1>
+      <p class="muted">Модель Isolation Forest по подпространствам признаков; единица анализа — пользователь за сутки.</p>
+      <table><thead><tr><th>Пользователь</th><th>Дата</th><th>Оценка</th><th>Основание</th><th>Запросов</th>
+        <th>Блокировок</th><th>Доля ночью</th><th>Новых сервисов</th></tr></thead><tbody id="aBody"></tbody></table>
+    </div>
+
+    <!-- Целостность -->
+    <div data-view="integrity">
+      <h1>Целостность журнала</h1>
+      <div class="box">
+        <p>Каждая запись журнала содержит SHA-256 от хэша предыдущей записи и собственного содержимого.
+          Изменение, удаление или вставка записи нарушает цепочку.</p>
+        <button class="primary" id="vRun">Проверить хэш-цепочку</button>
+        <p id="vRes"></p>
+      </div>
+    </div>
+
+    <!-- Политики -->
+    <div data-view="policy">
+      <h1>Политики подсистемы контроля</h1>
+      <p class="muted" id="polPath"></p>
+      <p class="muted" id="polRO">Режим просмотра: изменять политики может только администратор.</p>
+      <div class="box">
+        <h2>Правила (проверяются сверху вниз, применяется первое подходящее; * — любое значение)</h2>
+        <div class="row" style="margin-bottom:8px">Действие по умолчанию:
+          <select id="polDefault" data-edit></select></div>
+        <table><thead><tr><th>Пользователь</th><th>Сервис</th><th>Категория</th><th>Действие</th><th></th></tr></thead>
+          <tbody id="polRules"></tbody></table>
+        <button id="polAddRule" data-edit style="margin-top:8px">+ Правило</button>
+      </div>
+      <div class="box">
+        <h2>Контролируемые ИИ-сервисы</h2>
+        <table><thead><tr><th>Домен</th><th>Название</th><th>Запрещён целиком</th><th></th></tr></thead>
+          <tbody id="polServices"></tbody></table>
+        <button id="polAddSvc" data-edit style="margin-top:8px">+ Сервис</button>
+      </div>
+      <div class="box">
+        <h2>Корпоративный словарь (термины коммерческой тайны)</h2>
+        <div class="chips" id="polDict"></div>
+        <div class="row"><input id="polTerm" placeholder="Новый термин" data-edit>
+          <button id="polAddTerm" data-edit>Добавить</button></div>
+      </div>
+      <div class="row"><button class="primary" id="polSave" data-edit>Сохранить политику</button>
+        <button id="polReload">Отменить изменения</button></div>
+    </div>
+
+    <!-- Проверка текста -->
+    <div data-view="check">
+      <h1>Проверка текста моделью классификации</h1>
+      <div class="box">
+        <textarea id="cText" rows="5" style="width:100%" placeholder="Текст запроса к ИИ-сервису"></textarea>
+        <div class="row" style="margin-top:8px"><button class="primary" id="cRun">Проверить</button></div>
+        <div id="cRes" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </main>
+</section>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const CAT_RU = { deal: "условия сделок", strategy: "планы развития", finance: "внутренние показатели",
+                 hr: "кадровые сведения", tech: "внутренняя архитектура", safe: "нет утечки" };
+let me = null, page = 0, policy = null;
+const PAGE = 50;
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 3500); }
+function fmtTime(iso) { const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleString("ru-RU"); }
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { credentials: "same-origin", headers: { "Content-Type": "application/json" }, ...opts });
+  if (r.status === 401 && !path.endsWith("/login")) { showLogin(); throw new Error("требуется вход"); }
+  const data = r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error(data?.detail || r.statusText);
+  return data;
+}
+
+/* ---------- вход ---------- */
+function showLogin() { $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
+async function start() {
+  try { me = await api("/panel/api/me"); } catch { return showLogin(); }
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+  $("#whoName").textContent = me.username;
+  $("#whoRole").textContent = me.role === "admin" ? "администратор" : "аудитор";
+  route();
+}
+$("#loginForm").onsubmit = async (e) => {
+  e.preventDefault(); $("#loginErr").textContent = "";
+  try { await api("/panel/api/login", { method: "POST", body: JSON.stringify({ username: $("#lu").value, password: $("#lp").value }) });
+        $("#lp").value = ""; start(); }
+  catch (err) { $("#loginErr").textContent = err.message; }
+};
+$("#logout").onclick = async () => { await api("/panel/api/logout", { method: "POST" }); me = null; showLogin(); };
+
+/* ---------- навигация ---------- */
+const loaders = { overview: loadOverview, journal: loadJournal, anomalies: loadAnomalies,
+                  integrity: async () => {}, policy: loadPolicy, check: async () => {} };
+function route() {
+  const name = (location.hash || "#overview").slice(1);
+  const p = loaders[name] ? name : "overview";
+  document.querySelectorAll("[data-view]").forEach((v) => v.classList.toggle("hidden", v.dataset.view !== p));
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", a.dataset.page === p));
+  loaders[p]().catch((e) => toast(e.message));
+}
+window.addEventListener("hashchange", () => me && route());
+
+/* ---------- графики (SVG без внешних библиотек) ---------- */
+function bars(el, data, { color = "#2563eb", max = 10, vertical = false } = {}) {
+  const entries = Object.entries(data).filter(([, v]) => vertical || v > 0).sort((a, b) => vertical ? 0 : b[1] - a[1]).slice(0, vertical ? 24 : max);
+  if (!entries.length) { el.innerHTML = '<p class="muted">Нет данных</p>'; return; }
+  const top = Math.max(...entries.map((e) => e[1]), 1);
+  if (vertical) {
+    const W = 480, H = 160, bw = W / entries.length;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H + 18}" width="100%">` + entries.map(([k, v], i) => {
+      const h = (v / top) * H;
+      return `<rect x="${i * bw + 2}" y="${H - h}" width="${bw - 4}" height="${h}" fill="${color}"><title>${esc(k)}:00 — ${v}</title></rect>` +
+             (i % 3 === 0 ? `<text class="bar-label" x="${i * bw + bw / 2}" y="${H + 14}" text-anchor="middle">${esc(k)}</text>` : "");
+    }).join("") + "</svg>";
+  } else {
+    const W = 480, rowH = 24;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${entries.length * rowH}" width="100%">` + entries.map(([k, v], i) => {
+      const w = (v / top) * (W - 200);
+      return `<text class="bar-label" x="0" y="${i * rowH + 16}">${esc(String(k).slice(0, 26))}</text>` +
+             `<rect x="170" y="${i * rowH + 5}" width="${Math.max(w, 2)}" height="14" rx="3" fill="${color}"></rect>` +
+             `<text class="bar-label" x="${176 + w}" y="${i * rowH + 16}">${v}</text>`;
+    }).join("") + "</svg>";
+  }
+}
+
+/* ---------- обзор ---------- */
+async function loadOverview() {
+  const s = await api("/panel/api/stats");
+  const a = s.by_action;
+  const cards = [["Всего событий", s.total], ["Заблокировано", a.block || 0], ["Замаскировано", a.mask || 0],
+                 ["Пропущено", a.allow || 0], ["ИИ-сервисов", Object.keys(s.by_service).filter((x) => !x.startsWith("panel@")).length],
+                 ["Пользователей", Object.keys(s.by_user).length]];
+  $("#cards").innerHTML = cards.map(([t, v]) => `<div class="card"><div class="muted">${t}</div><div class="v">${v}</div></div>`).join("");
+  const off = -new Date().getTimezoneOffset() / 60, local = {};          // UTC -> время браузера
+  for (let h = 0; h < 24; h++) local[h] = s.by_hour[(h - off + 48) % 24] || 0;
+  bars($("#chHours"), local, { vertical: true });
+  bars($("#chServices"), Object.fromEntries(Object.entries(s.by_service).filter(([k]) => !k.startsWith("panel@"))), { color: "#0f766e" });
+  bars($("#chCategories"), s.by_category, { color: "#b26a00" });
+  bars($("#chUsers"), s.by_user, { color: "#6d28d9" });
+}
+
+/* ---------- журнал ---------- */
+function filters() {
+  const q = new URLSearchParams();
+  const put = (k, v) => v && q.set(k, v);
+  put("user", $("#fUser").value.trim()); put("service", $("#fService").value.trim()); put("action", $("#fAction").value);
+  if ($("#fSince").value) q.set("since", new Date($("#fSince").value).toISOString());
+  if ($("#fUntil").value) q.set("until", new Date($("#fUntil").value).toISOString());
+  q.set("limit", PAGE); q.set("offset", page * PAGE);
+  return q;
+}
+async function loadJournal() {
+  const rows = await api("/panel/api/events?" + filters());
+  $("#jBody").innerHTML = rows.map((e) => `<tr><td>${e.id}</td><td>${fmtTime(e.time)}</td><td>${esc(e.point)}</td>
+    <td>${esc(e.user)}</td><td>${esc(e.service)}</td><td><span class="tag ${esc(e.action)}">${esc(e.action)}</span></td>
+    <td>${esc((e.categories || []).join(", "))}</td><td>${e.risk == null ? "" : Number(e.risk).toFixed(2)}</td>
+    <td>${esc(e.reason)}</td></tr>`).join("") || '<tr><td colspan="9" class="muted">Событий нет</td></tr>';
+  $("#pInfo").textContent = `страница ${page + 1}`;
+  $("#pPrev").disabled = page === 0; $("#pNext").disabled = rows.length < PAGE;
+}
+$("#fApply").onclick = () => { page = 0; loadJournal().catch((e) => toast(e.message)); };
+$("#fReset").onclick = () => { ["#fUser", "#fService", "#fAction", "#fSince", "#fUntil"].forEach((s) => $(s).value = ""); $("#fApply").onclick(); };
+$("#pPrev").onclick = () => { page = Math.max(0, page - 1); loadJournal(); };
+$("#pNext").onclick = () => { page++; loadJournal(); };
+
+/* ---------- аномалии ---------- */
+async function loadAnomalies() {
+  let rows;
+  try { rows = await api("/panel/api/anomalies"); }
+  catch (e) { $("#aBody").innerHTML = `<tr><td colspan="8" class="muted">${esc(e.message)}</td></tr>`; return; }
+  const why = { "n_requests+z_requests": "всплеск запросов", "n_blocks+block_ratio": "серия блокировок",
+                "night_share": "активность ночью", "n_services+n_new_services": "новые ИИ-сервисы" };
+  $("#aBody").innerHTML = rows.map((a) => `<tr><td>${esc(a.user)}</td><td>${esc(a.day)}</td><td>${a.score.toFixed(2)}</td>
+    <td>${esc(why[a.reason] || a.reason)}</td><td>${a.n_requests}</td><td>${a.n_blocks}</td>
+    <td>${Math.round(a.night_share * 100)} %</td><td>${a.n_new_services}</td></tr>`).join("")
+    || '<tr><td colspan="8" class="muted">Аномальная активность не выявлена</td></tr>';
+}
+
+/* ---------- целостность ---------- */
+$("#vRun").onclick = async () => {
+  const r = await api("/panel/api/verify");
+  $("#vRes").innerHTML = r.ok
+    ? `<span class="ok">Цепочка целостна.</span> Проверено записей: ${r.checked}.`
+    : `<span class="bad">Нарушение целостности!</span> Запись № ${r.broken_id}: ${esc(r.message)}. Проверено до неё: ${r.checked - 1}.`;
+};
+
+/* ---------- политики ---------- */
+let polMeta = null;
+async function loadPolicy() {
+  try { polMeta = await api("/panel/api/policy"); }
+  catch (e) { $("#polPath").textContent = e.message; return; }
+  policy = JSON.parse(JSON.stringify(polMeta.policy));
+  policy.rules ||= []; policy.services ||= {}; policy.blocked_services ||= []; policy.dictionary ||= [];
+  $("#polPath").textContent = "Файл: " + polMeta.path;
+  renderPolicy();
+}
+function opts(list, cur) { return list.map((x) => `<option ${x === cur ? "selected" : ""}>${esc(x)}</option>`).join(""); }
+function renderPolicy() {
+  const admin = me.role === "admin";
+  $("#polRO").classList.toggle("hidden", admin);
+  $("#polDefault").innerHTML = opts(polMeta.actions, policy.default_action);
+  const svcNames = ["*", ...new Set(Object.values(policy.services))];
+  $("#polRules").innerHTML = policy.rules.map((r, i) => `<tr>
+    <td><input data-r="${i}" data-k="user" value="${esc(r.user || "*")}" size="12" data-edit></td>
+    <td><select data-r="${i}" data-k="service" data-edit>${opts(svcNames, r.service || "*")}</select></td>
+    <td><select data-r="${i}" data-k="category" data-edit>${opts(polMeta.categories, r.category || "*")}</select></td>
+    <td><select data-r="${i}" data-k="action" data-edit>${opts(polMeta.actions, r.action)}</select></td>
+    <td class="row"><button data-up="${i}" data-edit>↑</button><button data-del="${i}" class="danger" data-edit>✕</button></td></tr>`).join("");
+  $("#polServices").innerHTML = Object.entries(policy.services).map(([d, n]) => `<tr>
+    <td class="mono">${esc(d)}</td><td><input data-svc="${esc(d)}" value="${esc(n)}" size="14" data-edit></td>
+    <td><input type="checkbox" data-blk="${esc(n)}" ${policy.blocked_services.includes(n) ? "checked" : ""} data-edit></td>
+    <td><button data-delsvc="${esc(d)}" class="danger" data-edit>✕</button></td></tr>`).join("");
+  $("#polDict").innerHTML = policy.dictionary.map((t, i) => `<span class="chip">${esc(t)}<button data-delterm="${i}" data-edit>✕</button></span>`).join("")
+    || '<span class="muted">Словарь пуст</span>';
+  document.querySelectorAll("[data-view=policy] [data-edit]").forEach((el) => el.disabled = !admin);
+}
+$("#polDefault").onchange = (e) => policy.default_action = e.target.value;
+$("#polRules").onchange = (e) => { const t = e.target; if (t.dataset.r != null) policy.rules[t.dataset.r][t.dataset.k] = t.value; };
+$("#polRules").onclick = (e) => {
+  const t = e.target;
+  if (t.dataset.del != null) policy.rules.splice(+t.dataset.del, 1);
+  else if (t.dataset.up != null && +t.dataset.up > 0) { const i = +t.dataset.up; [policy.rules[i - 1], policy.rules[i]] = [policy.rules[i], policy.rules[i - 1]]; }
+  else return;
+  renderPolicy();
+};
+$("#polAddRule").onclick = () => { policy.rules.push({ user: "*", service: "*", category: "*", action: "mask" }); renderPolicy(); };
+$("#polServices").onchange = (e) => {
+  const t = e.target;
+  if (t.dataset.svc != null) {
+    const old = policy.services[t.dataset.svc]; policy.services[t.dataset.svc] = t.value.trim();
+    policy.blocked_services = policy.blocked_services.map((b) => b === old ? t.value.trim() : b);
+  } else if (t.dataset.blk != null) {
+    const n = t.dataset.blk;
+    policy.blocked_services = t.checked ? [...new Set([...policy.blocked_services, n])] : policy.blocked_services.filter((b) => b !== n);
+  }
+  renderPolicy();
+};
+$("#polServices").onclick = (e) => {
+  const d = e.target.dataset.delsvc; if (d == null) return;
+  const n = policy.services[d]; delete policy.services[d];
+  if (!Object.values(policy.services).includes(n)) policy.blocked_services = policy.blocked_services.filter((b) => b !== n);
+  renderPolicy();
+};
+$("#polAddSvc").onclick = () => {
+  const d = (prompt("Домен ИИ-сервиса, например claude.ai") || "").trim().toLowerCase(); if (!d) return;
+  const n = (prompt("Название сервиса", d) || d).trim();
+  policy.services[d] = n; renderPolicy();
+};
+$("#polAddTerm").onclick = () => { const t = $("#polTerm").value.trim(); if (t && !policy.dictionary.includes(t)) policy.dictionary.push(t); $("#polTerm").value = ""; renderPolicy(); };
+$("#polDict").onclick = (e) => { const i = e.target.dataset.delterm; if (i != null) { policy.dictionary.splice(+i, 1); renderPolicy(); } };
+$("#polReload").onclick = () => loadPolicy();
+$("#polSave").onclick = async () => {
+  try { const r = await api("/panel/api/policy", { method: "PUT", body: JSON.stringify(policy) });
+        polMeta.policy = r.policy; toast("Политика сохранена; подсистема контроля применит её в течение нескольких секунд"); loadPolicy(); }
+  catch (e) { toast("Ошибка: " + e.message); }
+};
+
+/* ---------- проверка текста ---------- */
+$("#cRun").onclick = async () => {
+  const text = $("#cText").value.trim(); if (!text) return;
+  try {
+    const r = await api("/panel/api/check", { method: "POST", body: JSON.stringify({ text }) });
+    const pct = Math.round(r.risk * 100), color = r.leak ? "var(--block)" : "var(--allow)";
+    $("#cRes").innerHTML = `<div class="row"><b style="color:${color}">${r.leak ? "Смысловая утечка" : "Утечка не выявлена"}</b>
+      <span class="muted">категория: ${esc(CAT_RU[r.category] || r.category)}</span></div>
+      <div class="row" style="margin-top:6px"><div class="risk"><div style="width:${pct}%;background:${color}"></div></div>
+      <span>риск ${r.risk.toFixed(2)} (порог ${r.threshold})</span><span class="muted">${r.time_ms} мс</span></div>`;
+  } catch (e) { $("#cRes").textContent = e.message; }
+};
+
+start();
+</script>
+</body>
+</html>
