@@ -3,13 +3,14 @@
 #   safegate-proxy   — перехват трафика (порты 8082 — явный, 8443 — прозрачный)
 #   safegate-api     — API-шлюз для корпоративных приложений (порт 8000)
 #   safegate-mock-ai — тестовый ИИ-сервис стенда (127.0.0.1:9000)
+#   safegate-icap    — ICAP-интерфейс для промышленных прокси (порт 1344)
 # Запуск из папки репозитория:  ./deploy/install-service.sh
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 CONTROL="$REPO/control"
 USER_NAME="$(id -un)"
-SERVICES="safegate-proxy safegate-api safegate-mock-ai"
+SERVICES="safegate-proxy safegate-api safegate-mock-ai safegate-icap"
 
 [ -x "$CONTROL/.venv/bin/mitmdump" ] || { echo "Нет mitmproxy в $CONTROL/.venv: pip install -e \".[proxy,api]\""; exit 1; }
 [ -x "$CONTROL/.venv/bin/uvicorn" ]  || { echo "Нет uvicorn в $CONTROL/.venv: pip install -e \".[proxy,api]\""; exit 1; }
