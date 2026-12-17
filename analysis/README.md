@@ -10,7 +10,7 @@
 | Оповещения (Telegram, SMTP) | `alerts/` | готово, есть тесты |
 | REST API (FastAPI) | `api/` | готово, есть тесты |
 | Веб-панель администратора (роли admin/auditor, журнал, графики, UEBA, целостность, политики) | `panel/` | готово, есть тесты |
-| Расширение браузера (ChatGPT, Gemini, DeepSeek) | `extension/` | в разработке |
+| Расширение браузера (ChatGPT, Gemini, DeepSeek; Chrome, Edge) | `extension/` | готово, сквозной тест в Chromium (см. `extension/README.md`) |
 | Пассивный мониторинг сети (SPAN, DNS, SNI) | `monitor/` | в разработке |
 | Отчёт PDF | `audit/` | в разработке |
 

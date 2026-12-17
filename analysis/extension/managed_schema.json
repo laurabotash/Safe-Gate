@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "server": {
+      "title": "Адрес подсистемы анализа SafeGate",
+      "description": "Например http://192.168.90.5:8090",
+      "type": "string"
+    },
+    "key": {
+      "title": "Ключ расширения (SAFEGATE_EXTENSION_KEY)",
+      "type": "string"
+    },
+    "user": {
+      "title": "Идентификатор сотрудника (необязательно; по умолчанию IP рабочей станции)",
+      "type": "string"
+    },
+    "timeoutMs": {
+      "title": "Предельное время ожидания проверки, мс",
+      "type": "integer"
+    }
+  }
+}

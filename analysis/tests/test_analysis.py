@@ -125,3 +125,35 @@ def test_empty_api_key_denies_access(store, clf):
                               notifier=Notifier(senders=[]), api_key=""))
     assert c.post("/api/events", json=EV).status_code == 401
     assert c.post("/api/events", json=EV, headers={"X-API-Key": ""}).status_code == 401
+
+
+# --- ключ расширения браузера -------------------------------------------
+def test_extension_key_scope(store, clf):
+    c = TestClient(create_app(store=store, classifier=clf, behavior=None, notifier=Notifier(senders=[]),
+                              api_key="main", extension_key="ext"))
+    h = {"X-API-Key": "ext"}
+    assert c.post("/api/risk", json={"text": "Какие книги почитать про логистику?"}, headers=h).status_code == 200
+    r = c.post("/api/events", json={**EV, "point": "proxy", "user": ""}, headers=h)
+    assert r.status_code == 200
+    rec = store.query()[0]
+    assert rec["point"] == "extension"                   # не может выдать себя за прокси
+    assert rec["user"] == "testclient"                   # IP рабочей станции вместо пустого имени
+    for path in ("/api/events", "/api/stats", "/api/audit/verify", "/api/reports/events.csv"):
+        assert c.get(path, headers=h).status_code == 401  # журнал ключом расширения не читается
+    assert c.get("/api/stats", headers={"X-API-Key": "main"}).status_code == 200
+
+
+def test_extension_key_disabled_when_empty(store, clf):
+    c = TestClient(create_app(store=store, classifier=clf, behavior=None, notifier=Notifier(senders=[]),
+                              api_key="main", extension_key=""))
+    assert c.post("/api/risk", json={"text": "x"}, headers={"X-API-Key": ""}).status_code == 401
+
+
+def test_cors_only_for_extensions(store, clf):
+    c = TestClient(create_app(store=store, classifier=clf, behavior=None, notifier=Notifier(senders=[]),
+                              api_key="main", extension_key="ext"))
+    pre = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,x-api-key"}
+    ok = c.options("/api/risk", headers={"Origin": "chrome-extension://" + "a" * 32, **pre})
+    assert ok.headers.get("access-control-allow-origin") == "chrome-extension://" + "a" * 32
+    bad = c.options("/api/risk", headers={"Origin": "https://evil.example", **pre})
+    assert "access-control-allow-origin" not in bad.headers
