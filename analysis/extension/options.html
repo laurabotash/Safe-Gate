@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SafeGate — настройки</title>
+<style>
+  body { font: 14px/1.45 "Segoe UI", Roboto, Arial, sans-serif; color: #1c2430; margin: 0; padding: 18px; width: 360px; }
+  h1 { font-size: 17px; margin: 0 0 4px; display: flex; gap: 8px; align-items: center; }
+  h1 img { width: 22px; }
+  p.muted, .muted { color: #66707e; font-size: 12.5px; }
+  label { display: grid; gap: 3px; margin-top: 10px; font-size: 13px; }
+  input { font: inherit; border: 1px solid #d0d6de; border-radius: 6px; padding: 6px 8px; }
+  input:disabled { background: #f2f4f7; }
+  .row { display: flex; gap: 8px; margin-top: 14px; }
+  button { font: inherit; border-radius: 6px; padding: 6px 12px; cursor: pointer; border: 1px solid #d0d6de; background: #fff; }
+  button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  #status { margin-top: 12px; min-height: 20px; }
+  .ok { color: #2e7d32; } .bad { color: #c62828; }
+  ul { padding-left: 18px; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+  <h1><img src="icons/icon48.png" alt="">SafeGate</h1>
+  <div class="muted">Проверка запросов к ИИ-сервисам до отправки</div>
+  <p class="muted" id="managed" hidden>Настройки заданы политикой организации и не могут быть изменены.</p>
+
+  <label>Адрес подсистемы анализа
+    <input id="server" placeholder="http://192.168.90.5:8090"></label>
+  <label>Ключ расширения
+    <input id="key" type="password" autocomplete="off"></label>
+  <label>Идентификатор сотрудника <span class="muted">(необязательно, иначе IP рабочей станции)</span>
+    <input id="user" placeholder="например, a.asanova"></label>
+
+  <div class="row">
+    <button class="primary" id="save">Сохранить</button>
+    <button id="test">Проверить связь</button>
+  </div>
+  <div id="status"></div>
+
+  <div class="muted" style="margin-top:12px">Контролируемые сервисы:
+    <ul><li>ChatGPT (chatgpt.com)</li><li>Gemini (gemini.google.com)</li><li>DeepSeek (chat.deepseek.com)</li></ul>
+  </div>
+  <script src="options.js"></script>
+</body>
+</html>

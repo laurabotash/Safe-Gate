@@ -13,6 +13,11 @@
   GET  /api/health          — состояние сервиса.
 
 Все запросы, кроме /api/health, требуют заголовок X-API-Key.
+Ключ расширения браузера (SAFEGATE_EXTENSION_KEY) действует только для
+POST /api/risk и POST /api/events; события с этим ключом принудительно
+помечаются точкой контроля extension, а при отсутствии пользователя им
+присваивается IP-адрес рабочей станции. Журнал и статистику с ключом
+расширения прочитать нельзя: ключ хранится на рабочем месте сотрудника.
 Веб-панель администратора: /panel (вход с ролями admin и auditor), см. panel/routes.py.
 
 Запуск:  uvicorn safegate_analysis.api.app:app --host 0.0.0.0 --port 8090
@@ -25,7 +30,8 @@ import logging
 from datetime import datetime
 from statistics import median
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, Field
 
@@ -68,16 +74,21 @@ def _load(loader, path):
 def create_app(store: AuditStore | None = None, classifier: LeakClassifier | None = None,
                behavior: BehaviorModel | None = None, notifier: Notifier | None = None,
                api_key: str | None = None, users: UserStore | None = None,
-               policy_path=None) -> FastAPI:
+               policy_path=None, extension_key: str | None = None) -> FastAPI:
     store = store or AuditStore(db_url())
     classifier = classifier or _load(LeakClassifier.load, model_path())
     behavior = behavior or _load(BehaviorModel.load, BASE / "models" / "ueba.joblib")
     notifier = notifier or Notifier()
     key = api_key if api_key is not None else env("SAFEGATE_API_KEY", "change-me")
+    ext_key = extension_key if extension_key is not None else env("SAFEGATE_EXTENSION_KEY", "")
 
     users = users or UserStore(db_url())
 
-    app = FastAPI(title="SafeGate Analysis API", version="0.2.0")
+    app = FastAPI(title="SafeGate Analysis API", version="0.3.0")
+    # запросы расширения браузера (Chrome, Edge) идут с источника chrome-extension://<id>;
+    # веб-страницам других сайтов обращаться к API браузер не позволит
+    app.add_middleware(CORSMiddleware, allow_origin_regex=r"^chrome-extension://[a-p]{32}$",
+                       allow_methods=["GET", "POST"], allow_headers=["Content-Type", "X-API-Key"])
     app.include_router(make_router(store, users, lambda: classifier, lambda: behavior,
                                    policy_path=policy_path,
                                    secure_cookie=env("SAFEGATE_PANEL_HTTPS", "") == "1"))
@@ -89,25 +100,41 @@ def create_app(store: AuditStore | None = None, classifier: LeakClassifier | Non
     if not key:
         log.warning("SAFEGATE_API_KEY не задан: приём событий и /api/risk недоступны")
 
-    def auth(x_api_key: str = Header(default="")):
+    def _match(given: str, expected: str) -> bool:
         # пустой ключ не означает «без проверки»: без настроенного ключа доступ закрыт
-        if not key or not hmac.compare_digest(x_api_key.encode(), key.encode()):
+        return bool(expected) and hmac.compare_digest(given.encode(), expected.encode())
+
+    def auth(x_api_key: str = Header(default="")):
+        if not _match(x_api_key, key):
             raise HTTPException(401, "неверный ключ API")
+
+    def auth_writer(x_api_key: str = Header(default="")) -> str:
+        """Основной ключ -> 'control'; ключ расширения -> 'extension'."""
+        if _match(x_api_key, key):
+            return "control"
+        if _match(x_api_key, ext_key):
+            return "extension"
+        raise HTTPException(401, "неверный ключ API")
 
     @app.get("/api/health")
     def health():
         return {"status": "ok", "model": classifier is not None, "ueba": behavior is not None}
 
-    @app.post("/api/events", dependencies=[Depends(auth)])
-    def add_event(ev: EventIn):
+    @app.post("/api/events")
+    def add_event(ev: EventIn, request: Request, who: str = Depends(auth_writer)):
+        data = ev.model_dump()
+        if who == "extension":
+            data["point"] = "extension"                  # расширение не может выдать себя за прокси
+            if data["user"] in ("", "unknown"):
+                data["user"] = request.client.host if request.client else "unknown"
         try:
-            rec = store.append(ev.model_dump())
+            rec = store.append(data)
         except ValueError as e:
             raise HTTPException(422, str(e))
         notifier.notify_event(rec)
         return {"id": rec["id"], "hash": rec["hash"]}
 
-    @app.post("/api/risk", dependencies=[Depends(auth)])
+    @app.post("/api/risk", dependencies=[Depends(auth_writer)])
     def risk(body: RiskIn):
         if classifier is None:                           # подсистема контроля перейдёт на правила
             raise HTTPException(503, "модель классификации не загружена")
