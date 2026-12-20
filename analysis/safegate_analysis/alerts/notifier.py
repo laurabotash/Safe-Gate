@@ -78,7 +78,8 @@ class Notifier:
         return senders
 
     def notify_event(self, event: dict) -> None:
-        if event["action"] in self.TRIGGERS:
+        # блокировки и обнаружение нового ИИ-сервиса модулем мониторинга
+        if event["action"] in self.TRIGGERS or "NEW_AI_SERVICE" in (event.get("categories") or []):
             self.notify(format_event(event))
 
     def notify(self, text: str) -> None:

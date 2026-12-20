@@ -1,0 +1,29 @@
+# Справочный каталог известных ИИ-сервисов для модуля мониторинга SafeGate.
+# Ведётся администратором: один домен в строке, комментарии после «#».
+# Запись совпадает с доменом и его поддоменами (gemini.google.com не означает
+# весь google.com). Домены отсюда, отсутствующие в списке контроля (policy.json), дают событие
+# «новый ИИ-сервис». Включение в список контроля выполняется в веб-панели.
+chatgpt.com          # OpenAI ChatGPT
+openai.com           # OpenAI
+gemini.google.com    # Google Gemini
+aistudio.google.com  # Google AI Studio
+deepseek.com         # DeepSeek
+claude.ai            # Anthropic Claude
+anthropic.com        # Anthropic API
+copilot.microsoft.com
+perplexity.ai
+mistral.ai           # Mistral Le Chat
+x.ai                 # xAI Grok
+grok.com
+meta.ai
+poe.com
+character.ai
+you.com
+huggingface.co
+qwen.ai              # Alibaba Qwen
+qianwen.com
+moonshot.cn          # Kimi
+kimi.com
+giga.chat            # Сбер GigaChat
+gigachat.ru
+alice.yandex.ru      # Яндекс Алиса

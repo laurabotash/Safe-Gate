@@ -11,8 +11,8 @@
 | REST API (FastAPI) | `api/` | готово, есть тесты |
 | Веб-панель администратора (роли admin/auditor, журнал, графики, UEBA, целостность, политики) | `panel/` | готово, есть тесты |
 | Расширение браузера (ChatGPT, Gemini, DeepSeek; Chrome, Edge) | `extension/` | готово, сквозной тест в Chromium (см. `extension/README.md`) |
-| Пассивный мониторинг сети (SPAN, DNS, SNI) | `monitor/` | в разработке |
-| Отчёт PDF | `audit/` | в разработке |
+| Пассивный мониторинг сети (SPAN, DNS, TLS SNI; резерв — журнал DNS-контроля) | `monitor/` | готово, тесты на pcap; живой захват проверяется на Pi |
+| Отчёт PDF (период, целостность, сводки, новые ИИ-сервисы, UEBA, блокировки) | `audit/pdf_report.py` | готово, есть тест |
 
 Форматы обмена с подсистемой контроля — `contracts/events.md`.
 
@@ -65,6 +65,25 @@ journalctl -u safegate-analysis -f
 
 Ключ из `config/analysis.env` указывается у подсистемы контроля как
 `SAFEGATE_ANALYSIS_KEY` (файл `control/config/analysis.env`).
+
+## Пассивный мониторинг сети
+
+Копия трафика рабочих станций приходит с порта зеркалирования (SPAN)
+коммутатора на отдельный сетевой адаптер Pi (USB-Ethernet). Модуль извлекает
+имена из DNS-запросов и TLS ClientHello (SNI), распознаёт ИИ-сервисы и пишет
+события `point: monitor` в журнал; о новом ИИ-сервисе вне списка контроля
+(категория `NEW_AI_SERVICE`) приходит оповещение. Каталог известных ИИ-сервисов —
+`config/ai_catalog.txt`.
+
+```bash
+./deploy/install-monitor.sh eth1                  # интерфейс копии трафика
+journalctl -u safegate-monitor -f
+python -m safegate_analysis.monitor pcap capture.pcap --dry-run   # разбор записанного трафика
+# резервный источник при ECH/DoH — журнал DNS-контроля подсистемы контроля:
+journalctl -u safegate-dns -f -o cat | python -m safegate_analysis.monitor dnslog
+```
+
+Для PDF-отчёта нужен шрифт с кириллицей: `sudo apt install fonts-dejavu-core`.
 
 ## Запуск сервиса вручную
 

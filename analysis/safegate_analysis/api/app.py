@@ -8,6 +8,7 @@
   GET  /api/stats           — статистика по сервисам, категориям, пользователям, часам;
   GET  /api/audit/verify    — проверка целостности хэш-цепочки (H4);
   GET  /api/reports/events.csv — отчёт CSV;
+  GET  /api/reports/report.pdf — отчёт PDF за период (since, until);
   GET  /api/ueba/anomalies  — аномальная активность пользователей (UEBA);
   GET  /api/alerts/latency  — задержки оповещений (H4);
   GET  /api/health          — состояние сервиса.
@@ -159,6 +160,20 @@ def create_app(store: AuditStore | None = None, classifier: LeakClassifier | Non
     def report_csv():
         return Response(events_csv(store.all()), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": "attachment; filename=safegate_events.csv"})
+
+    @app.get("/api/reports/report.pdf", dependencies=[Depends(auth)])
+    def report_pdf(since: datetime | None = None, until: datetime | None = None):
+        from safegate_analysis.audit.pdf_report import build_pdf
+        rows = store.query(since=since, until=until, limit=1_000_000)[::-1]
+        anomalies = None
+        if behavior is not None:
+            anomalies = [a for a in behavior.score(user_days([e for e in rows if e["point"] != "panel"])) if a["anomaly"]]
+        try:
+            pdf = build_pdf(rows, store.verify().__dict__, anomalies, since, until)
+        except RuntimeError as e:
+            raise HTTPException(500, str(e))
+        return Response(pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": "attachment; filename=safegate_report.pdf"})
 
     @app.get("/api/ueba/anomalies", dependencies=[Depends(auth)])
     def anomalies(all_days: bool = False):

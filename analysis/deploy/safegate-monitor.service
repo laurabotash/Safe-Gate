@@ -1,0 +1,23 @@
+[Unit]
+Description=SafeGate: пассивный мониторинг сети (копия трафика SPAN, DNS и TLS SNI)
+After=network-online.target safegate-analysis.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__ANALYSIS__
+Environment=PYTHONUNBUFFERED=1
+Environment=SAFEGATE_POLICY_FILE=__ANALYSIS__/../control/config/policy.json
+# ключ API и интерфейс SAFEGATE_MONITOR_IFACE
+EnvironmentFile=__ANALYSIS__/config/analysis.env
+# захват копии трафика без прав root: только сырые сокеты и режим приёма всех кадров
+AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
+NoNewPrivileges=yes
+ExecStart=__ANALYSIS__/.venv/bin/python -m safegate_analysis.monitor live --iface ${SAFEGATE_MONITOR_IFACE}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
