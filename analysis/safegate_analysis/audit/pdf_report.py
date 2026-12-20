@@ -97,7 +97,7 @@ def build_pdf(rows: list[dict], verify: dict, anomalies: list[dict] | None = Non
     if anomalies is not None:
         story.append(Paragraph("Аномальная активность пользователей (UEBA)", h2))
         story.append(table([["Пользователь", "Дата", "Оценка", "Запросов", "Блокировок", "Новых сервисов"]] +
-                           [[a["user"], a["day"], f"{a['score']:.2f}", a["n_requests"], a["n_blocks"], a["n_new_services"]]
+                           [[a["user"], a["day"], f"{a['score']:.2f}", int(a["n_requests"]), int(a["n_blocks"]), int(a["n_new_services"])]
                             for a in anomalies[:20]], [3.2, 2.6, 2, 2.4, 2.6, 3.2])
                      if anomalies else Paragraph("Не выявлена", p))
     blocks = [r for r in ev if r["action"] == "block"][-25:]

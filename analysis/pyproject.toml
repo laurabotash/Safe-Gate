@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "safegate-analysis"
-version = "0.4.0"
+version = "0.5.0"
 description = "SafeGate: подсистема интеллектуального анализа, аудита и веб-панели"
 requires-python = ">=3.11"
 dependencies = [
@@ -16,6 +16,7 @@ dependencies = [
     "scapy>=2.5",
     "publicsuffixlist>=1.0",
     "reportlab>=4.0",
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]
