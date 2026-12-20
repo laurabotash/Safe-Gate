@@ -25,13 +25,23 @@
   // в которое мог бы «проскочить» следующий запрос без проверки, нет.
   let adapter = null, resending = false, busy = false;
 
+  // Видимый элемент: сервисы держат в DOM скрытые копии поля ввода
+  // (например, ChatGPT — несколько редакторов ProseMirror, видим только один).
+  const visible = (el) => !!el && (el.offsetParent !== null || el.getClientRects().length > 0);
+
+  /** Первый видимый элемент по списку селекторов (по убыванию приоритета). */
   const firstMatch = (sels, root = document) => {
+    let fallback = null;
     for (const s of sels) {
-      const el = root.querySelector(s);
-      if (el) return el;
+      for (const el of root.querySelectorAll(s)) {
+        if (visible(el)) return el;
+        fallback ||= el;
+      }
     }
-    return null;
+    return fallback;
   };
+
+  const EDITABLE = "[contenteditable='true'], textarea";
 
   function textOf(editor) {
     if (!editor) return "";
@@ -53,6 +63,7 @@
   const shadow = host.attachShadow({ mode: "closed" });
   shadow.innerHTML = `
     <style>
+      :host { color-scheme: light; }   /* тёмная тема сайта не должна менять цвета окна */
       .wrap { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center;
               justify-content: center; z-index: 2147483647; font: 15px/1.45 "Segoe UI", Roboto, Arial, sans-serif; }
       .wrap.show { display: flex; }
@@ -64,7 +75,8 @@
       .bar { height: 8px; background: #eef2f7; border-radius: 4px; overflow: hidden; margin: 10px 0 4px; }
       .bar > div { height: 100%; background: #c62828; }
       .btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
-      button { font: inherit; border-radius: 8px; padding: 8px 14px; cursor: pointer; border: 1px solid #d0d6de; background: #fff; }
+      button { font: inherit; border-radius: 8px; padding: 8px 14px; cursor: pointer; border: 1px solid #d0d6de;
+               background: #fff; color: #1c2430; }
       button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
       .toast { position: fixed; right: 18px; bottom: 18px; background: #1c2430; color: #fff; padding: 9px 14px;
                border-radius: 8px; z-index: 2147483647; font: 13px "Segoe UI", Roboto, Arial, sans-serif;
@@ -134,7 +146,9 @@
 
   async function intercept(e) {
     if (resending) return;                            // наша же повторная отправка
-    const text = textOf(adapter.findEditor());
+    // текст берётся из поля, в котором набран запрос: при Enter — из поля под курсором
+    const own = e.type === "keydown" ? e.target.closest?.(EDITABLE) : null;
+    const text = textOf(own && visible(own) ? own : adapter.findEditor());
     if (!text) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -168,7 +182,11 @@
   /* ---------- обработчики в фазе захвата ---------- */
   function inEditor(target) {
     const ed = adapter.findEditor();
-    return ed && (ed === target || ed.contains(target));
+    if (ed && (ed === target || ed.contains(target))) return true;
+    // любое видимое поле ввода внутри формы, где находится кнопка отправки
+    const own = target?.closest?.(EDITABLE);
+    const form = adapter.findSendButton()?.closest("form");
+    return !!own && visible(own) && !!form && form.contains(own);
   }
   function isSend(target) {
     if (adapter.isSendButton) return adapter.isSendButton(target);

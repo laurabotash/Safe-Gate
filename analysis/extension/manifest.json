@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SafeGate: проверка запросов к ИИ-сервисам",
   "short_name": "SafeGate",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Проверяет текст запроса к ChatGPT, Gemini и DeepSeek до отправки и предупреждает о конфиденциальной информации.",
   "icons": {
     "16": "icons/icon16.png",

@@ -41,7 +41,7 @@ with sync_playwright() as p:
     op.click("#test"); op.wait_for_timeout(2500)
     check("проверка связи", "Связь есть" in op.inner_text("#status"))
     
-    sites = [("ChatGPT", "https://chatgpt.com/", "#prompt-textarea", "[data-testid=send-button]", "chatgpt.com"),
+    sites = [("ChatGPT", "https://chatgpt.com/", "#vis", "#send", "chatgpt.com"),
              ("Gemini", "https://gemini.google.com/app", ".ql-editor", ".send-button", "gemini.google.com"),
              ("DeepSeek", "https://chat.deepseek.com/", "#chat-input", ".x2", "chat.deepseek.com")]
     for name, url, ed, btn, svc in sites:

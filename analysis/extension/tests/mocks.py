@@ -8,10 +8,17 @@ function sent(txt){{const d=document.createElement('div');d.className='sent';d.t
 {js}
 </script></body></html>"""
 
+# Вёрстка chatgpt.com на декабрь 2026 г.: три редактора ProseMirror без id
+# (два скрытых), кнопка отправки с aria-label «Отправить» без data-testid.
 CHATGPT = BASE.format(t="ChatGPT", body="""
-<form id=f><div id="prompt-textarea" class="ProseMirror ed" contenteditable="true"></div>
-<button type=button data-testid="send-button">Send</button></form>""", js="""
-const ed=document.getElementById('prompt-textarea'), b=document.querySelector('[data-testid=send-button]');
+<form>
+<div class="ProseMirror ed" contenteditable="true" style="display:none"></div>
+<div class="ProseMirror ed" contenteditable="true" style="display:none"></div>
+<button type=button aria-label="Добавить файлы и другое">+</button>
+<div class="ProseMirror ed" contenteditable="true" id="vis"></div>
+<button type=button aria-label="Диктовать">🎤</button>
+<button type=button aria-label="Отправить" id="send">Отправить</button></form>""", js="""
+const ed=document.getElementById('vis'), b=document.getElementById('send');
 function go(){ if(ed.innerText.trim()){ sent(ed.innerText.trim()); ed.innerText=''; } }
 b.addEventListener('click', go);
 ed.addEventListener('keydown', e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); go(); } });""")
