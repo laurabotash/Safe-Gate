@@ -1,0 +1,19 @@
+# Служба для сервера Proxmox: программное зеркалирование трафика ВМ на Raspberry Pi SafeGate.
+# Экземпляр — номер ВМ:  systemctl enable --now safegate-mirror@102
+# Передаются только DNS-запросы и исходящие пакеты на порт 443 (первые 2048 байт
+# каждого пакета, достаточные для TLS ClientHello); трафик ВМ не изменяется.
+[Unit]
+Description=SafeGate: зеркалирование трафика ВМ %i на Raspberry Pi
+After=network-online.target pve-guests.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=SAFEGATE_PI=aigateway@192.168.90.5
+ExecStart=/bin/sh -c 'exec tcpdump -i tap%ii0 -U -s 2048 -w - "udp dst port 53 or tcp dst port 443" 2>/dev/null | ssh -i /root/.ssh/safegate_mirror -o BatchMode=yes -o ServerAliveInterval=30 -o StrictHostKeyChecking=accept-new $SAFEGATE_PI'
+# интерфейс tapNNNi0 пересоздаётся при перезапуске ВМ: служба переподключается
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
