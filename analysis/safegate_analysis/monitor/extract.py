@@ -11,6 +11,14 @@ from __future__ import annotations
 
 import time
 
+# Описания протоколов загружаются при импорте модуля, до начала захвата:
+# Scapy разбирает кадр по зарегистрированным слоям, и без этих импортов
+# кадры Ethernet остаются «сырыми» байтами (предупреждение «Unable to guess type»).
+from scapy.layers.dns import DNS
+from scapy.layers.inet import IP, TCP
+from scapy.layers.inet6 import IPv6
+from scapy.layers.l2 import Ether  # noqa: F401  (регистрация разбора кадров Ethernet)
+
 MAX_HELLO = 16 * 1024          # предельная длина собираемой записи
 FLOW_TTL = 5.0                 # секунд ожидания недостающих сегментов
 
@@ -75,10 +83,6 @@ class ClientHelloAssembler:
 
 def names_from_packet(pkt, assembler: ClientHelloAssembler) -> list[tuple[str, str, str]]:
     """(клиент, имя, источник) из пакета Scapy: источник dns или sni."""
-    from scapy.layers.dns import DNS
-    from scapy.layers.inet import IP, TCP
-    from scapy.layers.inet6 import IPv6
-
     ip = pkt.getlayer(IP) or pkt.getlayer(IPv6)
     if ip is None:
         return []

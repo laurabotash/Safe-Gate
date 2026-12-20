@@ -144,3 +144,19 @@ def test_new_service_triggers_alert():
                     "categories": [], "reason": "обращение", "time": "t"})
     n.wait()
     assert len(sent) == 1 and "claude.ai" in sent[0]
+
+
+def test_layers_registered_in_fresh_process(tmp_path):
+    """Без явной загрузки слоёв Scapy не разбирает Ethernet при живом захвате."""
+    import subprocess, sys
+    f = tmp_path / "eth.pcap"
+    from scapy.layers.l2 import Ether
+    wrpcap(str(f), [Ether() / IP(src="192.168.50.4", dst="8.8.8.8") / UDP(sport=5000, dport=53)
+                    / DNS(rd=1, qd=DNSQR(qname="claude.ai"))])
+    code = ("import sys; from scapy.utils import RawPcapReader; from scapy.config import conf; "
+            "import safegate_analysis.monitor.extract as e; "
+            "raw = next(iter(RawPcapReader(sys.argv[1])))[0]; "
+            "pkt = conf.l2types.num2layer[1](raw); "
+            "print(e.names_from_packet(pkt, e.ClientHelloAssembler()))")
+    out = subprocess.run([sys.executable, "-c", code, str(f)], capture_output=True, text=True, check=True).stdout
+    assert "claude.ai" in out
