@@ -126,3 +126,23 @@ def test_journal_filters_via_panel(env):
     assert len(rows) == 1 and rows[0]["user"] == "192.168.50.4"
     assert "chat.deepseek.com" in c.get("/panel/api/report.csv").text
     assert c.get("/panel/api/verify").json()["ok"]
+
+
+def test_pdf_report(env):
+    c, store, _ = env
+    store.append({"point": "proxy", "user": "192.168.50.4", "service": "chatgpt.com", "action": "block",
+                  "categories": ["PERSONAL"], "reason": "номер банковской карты"})
+    store.append({"point": "monitor", "user": "192.168.50.3", "service": "claude.ai", "action": "detect",
+                  "categories": ["NEW_AI_SERVICE"], "reason": "новый ИИ-сервис вне списка контроля"})
+    assert c.get("/panel/api/report.pdf").status_code == 401
+    login(c, "aud", "auditor-pass-1")
+    r = c.get("/panel/api/report.pdf")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+    assert r.content.startswith(b"%PDF") and len(r.content) > 3000
+    from io import BytesIO
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        return
+    text = " ".join(" ".join(pg.extract_text() for pg in PdfReader(BytesIO(r.content)).pages).split())
+    assert "claude.ai" in text and "номер банковской карты" in text and "целостна" in text

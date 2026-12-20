@@ -9,6 +9,7 @@
   GET  /panel/api/verify            — проверка хэш-цепочки          (admin, auditor)
   GET  /panel/api/anomalies         — аномалии UEBA                 (admin, auditor)
   GET  /panel/api/report.csv        — отчёт CSV                     (admin, auditor)
+  GET  /panel/api/report.pdf        — отчёт PDF за период           (admin, auditor)
   POST /panel/api/check             — проверка текста ML-моделью    (admin, auditor)
   GET  /panel/api/policy            — политика подсистемы контроля  (admin, auditor)
   PUT  /panel/api/policy            — изменение политики            (только admin)
@@ -119,6 +120,21 @@ def make_router(store, users: UserStore, get_classifier, get_behavior,
     def report(_: dict = Depends(current)):
         return Response(events_csv(store.all()), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": "attachment; filename=safegate_events.csv"})
+
+    @r.get("/panel/api/report.pdf")
+    def report_pdf(since: datetime | None = None, until: datetime | None = None, _: dict = Depends(current)):
+        from safegate_analysis.audit.pdf_report import build_pdf
+        rows = store.query(since=since, until=until, limit=1_000_000)[::-1]
+        behavior = get_behavior()
+        anomalies = None
+        if behavior is not None:
+            anomalies = [a for a in behavior.score(user_days([e for e in rows if e["point"] != "panel"])) if a["anomaly"]]
+        try:
+            pdf = build_pdf(rows, store.verify().__dict__, anomalies, since, until)
+        except RuntimeError as e:                        # нет шрифта с кириллицей
+            raise HTTPException(500, str(e))
+        return Response(pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": "attachment; filename=safegate_report.pdf"})
 
     @r.post("/panel/api/check")
     def check(body: CheckIn, _: dict = Depends(current)):

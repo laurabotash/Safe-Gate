@@ -126,6 +126,7 @@
         <button class="primary" id="fApply">Показать</button>
         <button id="fReset">Сбросить</button>
         <a href="/panel/api/report.csv"><button type="button">Отчёт CSV</button></a>
+        <button type="button" id="fPdf">Отчёт PDF</button>
       </div>
       <table><thead><tr><th>№</th><th>Время</th><th>Точка</th><th>Пользователь</th><th>Сервис</th>
         <th>Действие</th><th>Категории</th><th>Риск</th><th>Причина</th></tr></thead>
@@ -305,6 +306,12 @@ async function loadJournal() {
 }
 $("#fApply").onclick = () => { page = 0; loadJournal().catch((e) => toast(e.message)); };
 $("#fReset").onclick = () => { ["#fUser", "#fService", "#fAction", "#fSince", "#fUntil"].forEach((s) => $(s).value = ""); $("#fApply").onclick(); };
+$("#fPdf").onclick = () => {                     // отчёт за период из фильтров «С» и «По»
+  const q = new URLSearchParams();
+  if ($("#fSince").value) q.set("since", new Date($("#fSince").value).toISOString());
+  if ($("#fUntil").value) q.set("until", new Date($("#fUntil").value).toISOString());
+  location.href = "/panel/api/report.pdf?" + q;
+};
 $("#pPrev").onclick = () => { page = Math.max(0, page - 1); loadJournal(); };
 $("#pNext").onclick = () => { page++; loadJournal(); };
 
