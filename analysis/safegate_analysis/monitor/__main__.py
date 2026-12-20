@@ -3,7 +3,9 @@
 Источники данных:
   live     — копия трафика с порта зеркалирования (SPAN) коммутатора на
              отдельном сетевом интерфейсе Raspberry Pi (нужны права CAP_NET_RAW);
-  pcap     — файл захвата (испытания, разбор записанного трафика);
+  pcap     — файл захвата (испытания, разбор записанного трафика) или «-»:
+             поток pcap со стандартного ввода при программном зеркалировании
+             трафика виртуальных машин на гипервизоре (Proxmox);
   dnslog   — резервный источник: журнал DNS-контроля подсистемы контроля
              (строки dnsmasq «query[A] имя from клиент» со стандартного ввода),
              например: journalctl -u safegate-dns -f -o cat | python -m safegate_analysis.monitor dnslog
@@ -112,9 +114,17 @@ def main() -> None:
         from scapy.utils import PcapReader
         if not a.path:
             sys.exit("укажите файл pcap")
-        with PcapReader(a.path) as reader:
-            n = run_packets(reader, rec, sender)
-        log.info("обработан %s: событий %d", a.path, n)
+        # «-» — поток pcap со стандартного ввода: программное зеркалирование трафика
+        # виртуальных машин гипервизором (tcpdump -w - на сервере Proxmox | ssh)
+        src = sys.stdin.buffer if a.path == "-" else a.path
+        if a.path == "-":
+            log.info("приём потока копии трафика со стандартного ввода")
+        try:
+            with PcapReader(src) as reader:
+                n = run_packets(reader, rec, sender)
+        except EOFError:                                  # поток закрыт до заголовка pcap
+            n = 0
+        log.info("обработан %s: событий %d", "поток" if a.path == "-" else a.path, n)
     elif a.source == "dnslog":
         n = 0
         for line in sys.stdin:

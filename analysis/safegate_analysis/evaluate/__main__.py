@@ -30,6 +30,7 @@ HEAD = {
     "normal_days": "Нормальных суток", "false_alarms": "Ложных", "scen_burst": "Всплеск", "scen_night": "Ночь",
     "scen_blocks": "Серия блокировок", "scen_new_svc": "Новые сервисы", "attack": "Атака на журнал",
     "trials": "Попыток", "rate": "Доля", "n": "№", "latency_s": "Задержка, с",
+    "operation": "Операция", "denied": "Результат",
 }
 KIND = {"controlled": "в списке контроля", "new_ai": "ИИ-сервис вне списка", "not_ai": "не ИИ-сервис"}
 
@@ -82,6 +83,10 @@ def write_xlsx(path: Path, results: dict, meta: dict) -> None:
         add("H4", "Обнаружение изменения, удаления, вставки записи", "любое изменение",
             ", ".join(f"{x['detected']}/{x['trials']}" for x in r[:3]), s["confirmed"])
         add("H4", f"Время проверки цепочки из {s['records']} записей, с", "—", s["verify_s"], None)
+    if "h4d" in results and "skipped" not in results["h4d"]["summary"]:
+        add("H4", "Изменение, удаление, очистка журнала учётной записью службы (PostgreSQL)", "запрещены",
+            ", ".join(("запрещено" if r["denied"] else "разрешено") for r in results["h4d"]["rows"]),
+            results["h4d"]["summary"]["all_denied"])
     if "h4a" in results:
         s = results["h4a"]["summary"]
         if "skipped" in s:
@@ -116,6 +121,8 @@ def write_xlsx(path: Path, results: dict, meta: dict) -> None:
         sheet("H3 UEBA", results["h3"]["rows"])
     if "h4i" in results:
         sheet("H4 целостность", results["h4i"]["rows"])
+    if "h4d" in results:
+        sheet("H4 права СУБД", results["h4d"]["rows"], lambda k, v: ("запрещено" if v else "разрешено") if k == "denied" else v)
     if "h4a" in results:
         sheet("H4 оповещения", results["h4a"]["rows"])
     ws.column_dimensions["A"].width, ws.column_dimensions["B"].width = 10, 52
@@ -158,6 +165,7 @@ def main() -> None:
     if "h4" in only:
         print("H4: целостность журнала и оповещения")
         results["h4i"] = runner.eval_h4_integrity()
+        results["h4d"] = runner.eval_h4_db_rights(db_url())
         results["h4a"] = runner.eval_h4_alerts(a.telegram) if a.telegram else \
             {"rows": [], "summary": {"skipped": "не запускалось (параметр --telegram N)"}}
     out = Path(a.out)

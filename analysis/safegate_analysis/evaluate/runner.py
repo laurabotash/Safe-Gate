@@ -297,3 +297,28 @@ def eval_h4_alerts(n: int = 5, log=print) -> dict:
     summary["confirmed"] = summary["max_s"] <= TARGET["H4_alert_s"]
     log(f"  H4 оповещения: медиана {summary['median_s']} с, максимум {summary['max_s']} с")
     return {"rows": rows, "summary": summary}
+
+
+def eval_h4_db_rights(url: str, log=print) -> dict:
+    """Права учётной записи службы в PostgreSQL: журнал только читается и пополняется."""
+    from sqlalchemy import create_engine, text
+
+    if not url.startswith("postgresql"):
+        return {"rows": [], "summary": {"skipped": "журнал хранится не в PostgreSQL"}}
+    eng = create_engine(url, future=True)
+    rows = []
+    for op, sql in (("UPDATE (изменение записи)", "UPDATE audit_events SET reason = reason WHERE id = (SELECT min(id) FROM audit_events)"),
+                    ("DELETE (удаление записи)", "DELETE FROM audit_events WHERE id = -1"),
+                    ("TRUNCATE (очистка журнала)", "TRUNCATE audit_events"),
+                    ("DROP (удаление таблицы)", "DROP TABLE audit_events")):
+        try:
+            with eng.begin() as c:
+                c.execute(text("SET LOCAL lock_timeout = '2s'"))
+                c.execute(text(sql))
+                c.rollback()
+            denied = False
+        except Exception:
+            denied = True
+        rows.append({"operation": op, "denied": denied})
+        log(f"  H4 права СУБД: {op}: {'запрещено' if denied else 'РАЗРЕШЕНО'}")
+    return {"rows": rows, "summary": {"all_denied": all(r["denied"] for r in rows), "confirmed": all(r["denied"] for r in rows)}}

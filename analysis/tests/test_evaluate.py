@@ -26,3 +26,22 @@ def test_h2_monitor_synthetic_traffic():
 def test_h3_small():
     r = runner.eval_h3(seeds=(2,), log=lambda *_: None)
     assert r["rows"][0]["recall"] >= 0.9
+
+
+def test_migrate_preserves_chain(tmp_path):
+    from safegate_analysis.audit.migrate import migrate
+    from safegate_analysis.audit.store import AuditStore
+    from safegate_analysis.panel.auth import UserStore
+    import pytest
+    src = f"sqlite:///{tmp_path / 'a.db'}"
+    s = AuditStore(src)
+    UserStore(src, secret=b"x").add("admin", "admin-pass-1", "admin")
+    for i in range(25):
+        s.append({"point": "proxy", "user": f"u{i}", "service": "chatgpt.com", "action": "block",
+                  "categories": ["SECRET"], "risk": 0.5 if i % 2 else None})
+    dst = f"sqlite:///{tmp_path / 'b.db'}"
+    r = migrate(src, dst)
+    assert r["audit_events"] == 25 and r["panel_users"] == 1 and r["verify"]["ok"]
+    assert [e["hash"] for e in AuditStore(dst).all()] == [e["hash"] for e in s.all()]
+    with pytest.raises(RuntimeError):                    # повторный перенос в непустую базу запрещён
+        migrate(src, dst)

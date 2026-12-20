@@ -105,6 +105,20 @@ python -m safegate_analysis.monitor pcap capture.pcap --dry-run   # разбор
 journalctl -u safegate-dns -f -o cat | python -m safegate_analysis.monitor dnslog
 ```
 
+### Программное зеркалирование на Proxmox (без второго сетевого адаптера)
+
+Если порт SPAN недоступен (у Raspberry Pi один сетевой порт), копию трафика
+виртуальных машин снимает гипервизор: служба `deploy/proxmox/safegate-mirror@.service`
+на сервере Proxmox запускает `tcpdump` на интерфейсе ВМ (`tap102i0`) и передаёт
+поток pcap на Pi по SSH. На Pi ключ гипервизора ограничен принудительной командой
+`deploy/monitor-from-stdin.sh` в `~/.ssh/authorized_keys`:
+
+```
+command="/home/aigateway/Safe-Gate/analysis/deploy/monitor-from-stdin.sh",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA... root@pve
+```
+
+Журнал приёма: `data/monitor-mirror.log`.
+
 Для PDF-отчёта нужен шрифт с кириллицей: `sudo apt install fonts-dejavu-core`.
 
 ## Запуск сервиса вручную
@@ -123,9 +137,17 @@ python -m safegate_analysis.audit import ../control/logs/events.jsonl --follow
 python -m safegate_analysis.audit verify           # H4: проверка хэш-цепочки
 ```
 
-Хранилище по умолчанию — SQLite `data/safegate.db`. Для PostgreSQL:
-`pip install -e ".[postgres]"` и
-`export SAFEGATE_DB=postgresql+psycopg://safegate:пароль@localhost/safegate`.
+Журнал хранится в PostgreSQL (требование ТЗ). Установка и перенос журнала
+из SQLite с сохранением хэш-цепочки:
+
+```bash
+./deploy/setup-postgres.sh
+```
+
+Скрипт создаёт роль-владельца таблиц (вход отключается) и учётную запись
+службы `safegate_app`, которой для журнала аудита разрешены только SELECT и
+INSERT: изменить, удалить или очистить журнал средствами подсистемы нельзя.
+SQLite (`data/safegate.db`) используется только при разработке и в тестах.
 
 Оповещения: `SAFEGATE_TG_TOKEN`, `SAFEGATE_TG_CHAT` (Telegram);
 `SAFEGATE_SMTP_HOST`, `SAFEGATE_SMTP_PORT`, `SAFEGATE_SMTP_USER`,

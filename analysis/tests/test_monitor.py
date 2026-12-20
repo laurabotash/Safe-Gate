@@ -160,3 +160,31 @@ def test_layers_registered_in_fresh_process(tmp_path):
             "print(e.names_from_packet(pkt, e.ClientHelloAssembler()))")
     out = subprocess.run([sys.executable, "-c", code, str(f)], capture_output=True, text=True, check=True).stdout
     assert "claude.ai" in out
+
+
+def test_stream_from_stdin(tmp_path):
+    """Поток pcap со стандартного ввода (зеркалирование на Proxmox): события появляются до конца потока."""
+    import subprocess, sys, time
+    from scapy.layers.l2 import Ether
+    from scapy.utils import PcapWriter
+    pol = tmp_path / "policy.json"
+    pol.write_text(json.dumps(POLICY), encoding="utf-8")
+    cat = tmp_path / "cat.txt"
+    cat.write_text("claude.ai\n", encoding="utf-8")
+    proc = subprocess.Popen([sys.executable, "-m", "safegate_analysis.monitor", "pcap", "-", "--dry-run",
+                             "--policy", str(pol), "--catalog", str(cat)],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    w = PcapWriter(proc.stdin, sync=True)
+    w.write(Ether() / IP(src="192.168.50.4", dst="192.168.13.10") / UDP(sport=5000, dport=53)
+            / DNS(rd=1, qd=DNSQR(qname="claude.ai")))
+    proc.stdin.flush()
+    line = proc.stdout.readline()                       # событие пришло, пока поток ещё открыт
+    assert b"claude.ai" in line and b"NEW_AI_SERVICE" in line
+    hello = client_hello("chatgpt.com", padding=1700)
+    for part in (hello[:1400], hello[1400:]):
+        w.write(Ether() / IP(src="192.168.50.4", dst="203.0.113.5") / TCP(sport=50001, dport=443, flags="PA") / part)
+    proc.stdin.flush()
+    line = proc.stdout.readline()
+    assert b"chatgpt.com" in line
+    proc.stdin.close()
+    assert proc.wait(timeout=10) == 0
