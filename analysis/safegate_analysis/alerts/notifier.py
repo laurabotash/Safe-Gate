@@ -22,12 +22,25 @@ from safegate_analysis.config import env
 log = logging.getLogger("safegate.alerts")
 
 
+def _local_time(t) -> str:
+    """Время события в часовом поясе сервера (на Pi — Asia/Bishkek), без микросекунд."""
+    from datetime import datetime
+    try:
+        d = t if isinstance(t, datetime) else datetime.fromisoformat(str(t))
+        return d.astimezone().strftime("%d.%m.%Y %H:%M:%S")
+    except ValueError:
+        return str(t)
+
+
 def format_event(e: dict) -> str:
-    cats = ", ".join(e.get("categories") or []) or "—"
+    cats = ", ".join(c for c in (e.get("categories") or []) if c != "NEW_AI_SERVICE") or "—"
+    if "NEW_AI_SERVICE" in (e.get("categories") or []):
+        return (f"SafeGate: НОВЫЙ ИИ-СЕРВИС\nСервис: {e['service']}\nПользователь: {e['user']}\n"
+                f"Основание: {e.get('reason') or '—'}\nВремя: {_local_time(e['time'])}")
     return (f"SafeGate: {e['action'].upper()}\n"
             f"Пользователь: {e['user']}\nСервис: {e['service']}\n"
             f"Точка контроля: {e['point']}\nКатегории: {cats}\n"
-            f"Причина: {e.get('reason') or '—'}\nВремя: {e['time']}")
+            f"Причина: {e.get('reason') or '—'}\nВремя: {_local_time(e['time'])}")
 
 
 def telegram_sender(token: str, chat_id: str) -> Callable[[str], None]:
