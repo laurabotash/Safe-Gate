@@ -110,12 +110,31 @@ journalctl -u safegate-dns -f -o cat | python -m safegate_analysis.monitor dnslo
 Если порт SPAN недоступен (у Raspberry Pi один сетевой порт), копию трафика
 виртуальных машин снимает гипервизор: служба `deploy/proxmox/safegate-mirror@.service`
 на сервере Proxmox запускает `tcpdump` на интерфейсе ВМ (`tap102i0`) и передаёт
-поток pcap на Pi по SSH. На Pi ключ гипервизора ограничен принудительной командой
-`deploy/monitor-from-stdin.sh` в `~/.ssh/authorized_keys`:
+поток pcap на Pi по SSH. Соединение одностороннее: его открывает только Proxmox,
+учётных данных Proxmox на Pi нет.
+
+1. На Proxmox — отдельный ключ (закрытая часть остаётся на Proxmox):
+   `ssh-keygen -t ed25519 -f /root/.ssh/safegate_mirror -N "" -C safegate-mirror`
+2. На Pi — открытая часть в `~/.ssh/authorized_keys` с ограничениями
+   (`restrict`: без консоли, переадресации и агента; `from`: только адрес Proxmox;
+   `command`: только приём трафика):
 
 ```
-command="/home/aigateway/Safe-Gate/analysis/deploy/monitor-from-stdin.sh",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA... root@pve
+restrict,from="192.168.12.171",command="/home/aigateway/Safe-Gate/analysis/deploy/monitor-from-stdin.sh" ssh-ed25519 AAAA... safegate-mirror
 ```
+
+3. На маршрутизаторе — разрешить только Proxmox → Pi, TCP 22; обратное направление не открывать.
+4. Пробный запуск на Proxmox (заодно сохраняет ключ хоста Pi):
+
+```bash
+timeout 60 tcpdump -i tap102i0 -U -s 2048 -w - "udp dst port 53 or tcp dst port 443" 2>/dev/null \
+  | ssh -i /root/.ssh/safegate_mirror -a -x -o ClearAllForwardings=yes -o ForwardAgent=no \
+        -o BatchMode=yes -o StrictHostKeyChecking=accept-new aigateway@192.168.90.5
+```
+
+5. Постоянная служба: скопировать `deploy/proxmox/safegate-mirror@.service` в
+   `/etc/systemd/system/` и `systemctl enable --now safegate-mirror@102`;
+   отключение — `systemctl disable --now safegate-mirror@102`.
 
 Журнал приёма: `data/monitor-mirror.log`.
 
