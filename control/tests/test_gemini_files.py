@@ -186,3 +186,19 @@ def test_gemini_graphql_masked_in_flight(addon):
     text = json.loads(data["start"]["variablesJson"])["input"]["request"]["query"]["text"]
     assert text == "Позвони Айбеку: [ТЕЛЕФОН_1]"
 
+
+def test_telemetry_post_is_not_a_file(addon):
+    """Ложное срабатывание 24.12.2026: телеметрия ChatGPT (POST text/plain) с длинным числом,
+    случайно проходящим проверку Луна, была заблокирована как «файл»."""
+    beacon = json.dumps({"events": [{"ts": 4111111111111111, "name": "page_view"}]}).encode()
+    f = flow("chatgpt.com", "/ces/v1/t", beacon, ctype="text/plain;charset=UTF-8")
+    asyncio.run(addon.request(f))
+    assert f.response is None
+
+
+def test_google_resumable_upload_is_a_file(addon):
+    f = flow("content-push.googleapis.com", "/upload/", docx_bytes("ПИН 21505199012345"),
+             ctype="application/octet-stream")
+    f.request.headers["x-goog-upload-command"] = "upload, finalize"
+    asyncio.run(addon.request(f))
+    assert f.response is not None and f.response.status_code == 403
