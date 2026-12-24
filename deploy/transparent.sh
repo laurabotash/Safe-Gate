@@ -31,6 +31,12 @@ table ip $TABLE {
     fib daddr type local return
     iifname "$LAN_IF" ip saddr $LAN_NET tcp dport { 80, 443 } redirect to :$PORT
   }
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    # HTTP/3 (QUIC, UDP 443) шёл бы мимо прокси: отклоняем его, и браузер
+    # переходит на HTTPS поверх TCP, который перехватывается
+    iifname "$LAN_IF" ip saddr $LAN_NET udp dport 443 reject
+  }
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
     # остальной трафик рабочих станций уходит дальше через шлюз
@@ -38,7 +44,7 @@ table ip $TABLE {
   }
 }
 EOF
-  echo "Прозрачный режим включён: $LAN_NET ($LAN_IF) -> :$PORT"
+  echo "Прозрачный режим включён: $LAN_NET ($LAN_IF) -> :$PORT, QUIC (UDP 443) отклоняется"
 }
 
 down() {
