@@ -205,7 +205,7 @@ class IcapServer:
         try:
             res = await asyncio.to_thread(
                 self.inspector.inspect, req.host, req.method, req.path, req.url,
-                req.header("content-type"), req.body, user)
+                req.header("content-type"), req.body, user, dict(req.headers))
         except Exception as e:
             log.exception("SafeGate ICAP: ошибка обработки запроса")
             if self.journal:

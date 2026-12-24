@@ -45,7 +45,7 @@ class HttpInspector:
         res.events.append(self.journal.write(ev))
 
     def inspect(self, host: str, method: str, path: str, url: str, content_type: str,
-                body: bytes, user: str) -> InspectResult:
+                body: bytes, user: str, headers: Optional[dict] = None) -> InspectResult:
         policy = self.engine.policy
         service = policy.service_for_host(host)
         if service is None:
@@ -80,7 +80,7 @@ class HttpInspector:
 
         if len(body) > MAX_FILE:
             return res
-        for f in files_in_request(method, url, content_type, body):
+        for f in files_in_request(method, url, content_type, body, headers):
             text = extract_text(f)
             if not text or not text.strip():
                 continue                     # формат не поддерживается — файл не проверяется

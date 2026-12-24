@@ -38,7 +38,8 @@
     "chat.deepseek.com": "DeepSeek",
     "gemini.google.com": "Gemini",
     "oaiusercontent.com": "ChatGPT",
-    "content-push.googleapis.com": "Gemini"
+    "content-push.googleapis.com": "Gemini",
+    "geminiweb-pa.clients6.google.com": "Gemini"
   },
   "blocked_services": [],
   "dictionary": [

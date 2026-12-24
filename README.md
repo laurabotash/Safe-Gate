@@ -20,7 +20,7 @@ SafeGate состоит из двух подсистем:
 | Обратимое маскирование | `masking/` | готово, есть тесты |
 | Перехват трафика (mitmproxy, выборочная TLS-инспекция) | `proxy/` | явный и прозрачный режимы готовы |
 | Управление сертификатами (PKI, SafeGate Root CA) | `pki/` | готово, есть тесты |
-| Разбор протоколов ИИ-сервисов и вложенных файлов | `parsers/` | ChatGPT, Gemini, DeepSeek, OpenAI API; файлы txt/csv/json, docx, xlsx, pptx, pdf |
+| Разбор протоколов ИИ-сервисов и вложенных файлов | `parsers/` | ChatGPT, Gemini (GraphQL `geminiweb-pa.clients6.google.com` и прежний StreamGenerate), DeepSeek, OpenAI API; файлы txt/csv/json, docx, xlsx, pptx, pdf, формат без имени — по содержимому |
 | Политики (пользователь × сервис × категория → действие) | `policy/` | готово, есть тесты |
 | DNS-контроль (dnsmasq) | `dns/` | готово, есть тесты |
 | API-шлюз (OpenAI-совместимый, FastAPI, восстановление значений) | `api_gateway/` | готово, есть тесты |

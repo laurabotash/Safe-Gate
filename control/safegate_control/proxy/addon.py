@@ -112,7 +112,8 @@ class SafeGateAddon:
             # чтобы не останавливать обработку других соединений
             res = await asyncio.to_thread(
                 self.inspector.inspect, host, flow.request.method, flow.request.path,
-                flow.request.pretty_url, flow.request.headers.get("content-type", ""), body, user)
+                flow.request.pretty_url, flow.request.headers.get("content-type", ""), body, user,
+                dict(flow.request.headers))
         except Exception as e:  # сбой ядра не должен пропускать данные молча
             log.exception("SafeGate: ошибка обработки запроса")
             self.journal.write({"point": "proxy", "user": user, "service": self.policy.domain_for_host(host) or host,

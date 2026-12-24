@@ -116,10 +116,41 @@ def extract_text(f: UploadedFile) -> Optional[str]:
         return _ooxml_text(f.data)
     if kind == "pdf":
         return _pdf_text(f.data)
-    return None
+    return _sniff_text(f.data)
 
 
-def files_in_request(method: str, url: str, content_type: str, body: bytes) -> list[UploadedFile]:
+def _sniff_text(data: bytes) -> Optional[str]:
+    """Имя и тип файла неизвестны (загрузка Google/Azure): формат определяется по содержимому."""
+    if data[:4] == b"PK\x03\x04":
+        return _ooxml_text(data)
+    if data[:5] == b"%PDF-":
+        return _pdf_text(data)
+    head = data[:4096]
+    if b"\x00" in head:
+        return None                              # двоичные данные: изображение, архив и т. п.
+    try:
+        text = head.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    printable = sum(ch.isprintable() or ch in "\r\n\t" for ch in text)
+    return _decode(data[:MAX_TEXT]) if text and printable / len(text) > 0.95 else None
+
+
+UPLOAD_HEADERS = ("x-goog-upload-command", "x-goog-upload-protocol", "x-ms-blob-type", "content-disposition")
+
+
+def is_raw_upload(method: str, headers: Optional[dict]) -> bool:
+    """«Сырое» тело — файл, только если это явная загрузка: PUT (облачное хранилище ChatGPT)
+    или POST с заголовками загрузки (Google resumable upload, Azure Blob, Content-Disposition).
+    Иначе это служебный запрос сайта (телеметрия, sendBeacon), а не файл сотрудника."""
+    if method == "PUT":
+        return True
+    h = {k.lower() for k in (headers or {})}
+    return method == "POST" and any(x in h for x in UPLOAD_HEADERS)
+
+
+def files_in_request(method: str, url: str, content_type: str, body: bytes,
+                     headers: Optional[dict] = None) -> list[UploadedFile]:
     """Файлы, которые передаются в теле запроса."""
     ct = (content_type or "").lower()
     if ct.startswith("multipart/form-data"):
@@ -131,7 +162,7 @@ def files_in_request(method: str, url: str, content_type: str, body: bytes) -> l
             if fname:
                 out.append(UploadedFile(fname, part.get_content_type(), part.get_payload(decode=True) or b""))
         return out
-    if method in ("PUT", "POST") and body and not ct.startswith(("application/json", "application/x-www-form-urlencoded")):
+    if body and is_raw_upload(method, headers) and not ct.startswith(("application/json", "application/x-www-form-urlencoded")):
         name = unquote(PurePosixPath(urlparse(url).path).name) or "upload.bin"
         return [UploadedFile(name, content_type, body)]
     return []
