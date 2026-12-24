@@ -143,3 +143,46 @@ def pdf_bytes(text: str) -> bytes:
 def test_pdf_text():
     pytest.importorskip("pypdf")
     assert "21505199012345" in extract_text(UploadedFile("scan.pdf", "application/pdf", pdf_bytes("PIN 21505199012345")))
+
+
+# ---------- Gemini с декабря 2026: GraphQL на geminiweb-pa.clients6.google.com ----------
+
+def gemini_graphql_body(text: str) -> bytes:
+    """Структура как у перехваченного запроса браузера (24.12.2026)."""
+    variables = {"input": {"request": {"interfaceLocale": {"languageCode": "ru"},
+                                       "query": {"text": text}, "conversationId": "c_1"}}}
+    data = {"start": {"subscriptionId": "1", "persistedQueryId": "2/abc=",
+                      "operationName": "graphqlSubscriptionChatTransportSubscription",
+                      "variablesJson": json.dumps(variables, ensure_ascii=False, separators=(",", ":"))}}
+    return urlencode({"count": "1", "ofs": "1",
+                      "req0___data__": json.dumps(data, ensure_ascii=False, separators=(",", ":"))}).encode()
+
+
+GQL_PATH = "/v1/executeGraphqlStream?VER=8&%24httpHeaders=Authorization%3AX"
+
+
+def test_gemini_graphql_parse_and_rebuild():
+    p = parse("Gemini", GQL_PATH, gemini_graphql_body("проверка 0556900909"))
+    assert p.texts == ["проверка 0556900909"]
+    q = parse_qs(p.rebuild(["проверка [ТЕЛЕФОН_1]"]).decode())
+    assert q["count"] == ["1"] and q["ofs"] == ["1"]
+    data = json.loads(q["req0___data__"][0])
+    assert data["start"]["operationName"] == "graphqlSubscriptionChatTransportSubscription"
+    v = json.loads(data["start"]["variablesJson"])
+    assert v["input"]["request"]["query"]["text"] == "проверка [ТЕЛЕФОН_1]"
+    assert v["input"]["request"]["interfaceLocale"] == {"languageCode": "ru"}
+    # служебное сообщение канала (отключение) не принимается за запрос
+    disc = urlencode({"count": "1", "ofs": "2", "req0___data__": json.dumps(
+        {"sessionRequest": {"disconnect": {"reason": "USER_INITIATED_DISCONNECT"}}})}).encode()
+    assert parse("Gemini", GQL_PATH, disc) is None
+
+
+def test_gemini_graphql_masked_in_flight(addon):
+    f = flow("geminiweb-pa.clients6.google.com", GQL_PATH, gemini_graphql_body("Позвони Айбеку: 0555123456"),
+             ctype="application/x-www-form-urlencoded")
+    asyncio.run(addon.request(f))
+    assert f.response is None
+    data = json.loads(parse_qs(f.request.content.decode())["req0___data__"][0])
+    text = json.loads(data["start"]["variablesJson"])["input"]["request"]["query"]["text"]
+    assert text == "Позвони Айбеку: [ТЕЛЕФОН_1]"
+

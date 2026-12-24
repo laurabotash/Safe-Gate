@@ -100,7 +100,7 @@ def parse_openai_api(path: str, body: bytes) -> Optional[ParsedRequest]:
 
 
 def parse_gemini(path: str, body: bytes) -> Optional[ParsedRequest]:
-    """gemini.google.com: POST .../BardFrontendService/StreamGenerate.
+    """gemini.google.com: POST .../BardFrontendService/StreamGenerate (прежний формат Gemini).
 
     Тело — application/x-www-form-urlencoded с полем f.req:
         f.req = [null, "<строка JSON>"], где во внутреннем массиве inner[0][0] — текст запроса.
@@ -133,11 +133,51 @@ def parse_gemini(path: str, body: bytes) -> Optional[ParsedRequest]:
     return ParsedRequest([prompt], rebuild)
 
 
+def parse_gemini_graphql(path: str, body: bytes) -> Optional[ParsedRequest]:
+    """geminiweb-pa.clients6.google.com: POST /v1/executeGraphqlStream (формат Gemini с декабря 2026).
+
+    Тело — application/x-www-form-urlencoded с полями reqN___data__ (JSON).
+    Текст запроса: reqN___data__ -> start -> variablesJson (JSON в строке)
+                   -> input.request.query.text
+    Формат установлен по перехваченному запросу браузера на стенде (24.12.2026).
+    Остальные поля, включая служебные count и ofs, сохраняются без изменений.
+    """
+    if "executeGraphqlStream" not in path:
+        return None
+    try:
+        pairs = parse_qsl(body.decode("utf-8"), keep_blank_values=True)
+    except UnicodeDecodeError:
+        return None
+    slots = []                                   # (индекс поля, data, variables)
+    for i, (k, v) in enumerate(pairs):
+        if not (k.startswith("req") and k.endswith("___data__")):
+            continue
+        try:
+            data = json.loads(v)
+            variables = json.loads(data["start"]["variablesJson"])
+            text = variables["input"]["request"]["query"]["text"]
+        except (ValueError, TypeError, KeyError):
+            continue
+        if isinstance(text, str):
+            slots.append((i, data, variables))
+    if not slots:
+        return None
+
+    def rebuild(new: list[str]) -> bytes:
+        for (i, data, variables), t in zip(slots, new):
+            variables["input"]["request"]["query"]["text"] = t
+            data["start"]["variablesJson"] = json.dumps(variables, ensure_ascii=False, separators=(",", ":"))
+            pairs[i] = (pairs[i][0], json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+        return urlencode(pairs, quote_via=quote).encode("utf-8")
+
+    return ParsedRequest([v["input"]["request"]["query"]["text"] for _, _, v in slots], rebuild)
+
+
 # ИИ-сервис -> разборщики, которые к нему применяются
 PARSERS: dict[str, list] = {
     "ChatGPT": [parse_chatgpt],
     "DeepSeek": [parse_deepseek],
-    "Gemini": [parse_gemini],
+    "Gemini": [parse_gemini_graphql, parse_gemini],
     "OpenAI API": [parse_openai_api],
 }
 
